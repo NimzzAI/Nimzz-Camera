@@ -18,6 +18,7 @@ import androidx.camera.video.Recorder
 import com.example.model.CameraCapabilities
 import com.example.model.FpsOption
 import com.example.model.ResolutionOption
+import com.example.model.VideoQualityOption
 
 /**
  * Inspects real device camera hardware via CameraX [CameraInfo] and Camera2 [CameraCharacteristics].
@@ -58,6 +59,7 @@ object CameraCapabilityDetector {
         var supportsFhd = false
         var supportsVideoRecording = false
         var videoQualityLabel = "N/A"
+        var videoQualityOptions: List<VideoQualityOption> = emptyList()
 
         if (hasHardwareEncoderProfiles) {
             val videoCaps = runCatching {
@@ -70,6 +72,12 @@ object CameraCapabilityDetector {
             supportsVideoRecording = supportedQualities.isNotEmpty()
             supportsVideoStab = supportsVideoRecording && (videoCaps?.isStabilizationSupported ?: false)
             supportsFhd = supportedQualities.contains(Quality.FHD)
+            videoQualityOptions = buildList {
+                if (supportedQualities.contains(Quality.UHD)) add(VideoQualityOption("UHD", "4K", 3840, 2160))
+                if (supportedQualities.contains(Quality.FHD)) add(VideoQualityOption("FHD", "1080p", 1920, 1080))
+                if (supportedQualities.contains(Quality.HD)) add(VideoQualityOption("HD", "720p", 1280, 720))
+                if (supportedQualities.contains(Quality.SD)) add(VideoQualityOption("SD", "480p", 720, 480))
+            }
             videoQualityLabel = when {
                 supportsFhd -> "1080p"
                 supportedQualities.contains(Quality.HD) -> "720p"
@@ -100,6 +108,18 @@ object CameraCapabilityDetector {
             else -> "STANDARD"
         }
 
+        val focalLengthMm = c2Info
+            ?.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
+            ?.firstOrNull()
+            ?: 0f
+        val sensorWidthMm = c2Info
+            ?.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
+            ?.width
+            ?: 0f
+        val sensorOrientation = c2Info
+            ?.getCameraCharacteristic(CameraCharacteristics.SENSOR_ORIENTATION)
+            ?: 90
+
         val photoResolutions = extractPhotoResolutions(c2Info)
         val fpsOptions = extractVideoFpsOptions(c2Info)
 
@@ -121,6 +141,10 @@ object CameraCapabilityDetector {
             videoQualityLabel = videoQualityLabel,
             supportedPhotoResolutions = photoResolutions,
             supportedVideoFpsOptions = fpsOptions,
+            supportedVideoQualities = videoQualityOptions,
+            focalLengthMm = focalLengthMm,
+            sensorWidthMm = sensorWidthMm,
+            sensorOrientation = sensorOrientation,
             hardwareLevelLabel = hardwareLevelLabel
         )
     }

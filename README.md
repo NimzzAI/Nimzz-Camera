@@ -4,8 +4,8 @@
 
 # Nimzz Camera
 
-**Kamera Android native, profil film, dan kamar gelap GPU offline**
-**Native Android camera, film profiles and an offline GPU darkroom**
+**Kamera Android native, filter film, stabilizer gyro, galeri, dan kamar gelap GPU offline**
+**Native Android camera, film filters, gyro stabilizer, gallery and an offline GPU darkroom**
 
 <p>
   <img src="https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin" />
@@ -32,6 +32,7 @@
 - [Bahasa Indonesia](#bahasa-indonesia)
 - [English](#english)
 - [Megapiksel dan mode bawaan ponsel / Megapixels and phone modes](#megapixel)
+- [Galeri, stabilizer, dan kualitas video / Gallery, stabilizer and video quality](#media)
 - [Gestur dan cara pakai / Gestures and usage](#usage)
 - [Bahasa desain / Design language](#design)
 - [Arsitektur / Architecture](#architecture)
@@ -59,6 +60,12 @@
 
 <table>
   <tr>
+    <td align="center"><img src="docs/assets/preview-gallery.png" alt="Gallery grid with video badges and the photo viewer with share, edit and delete" width="620" /><br /><sub><b>Galeri dan penampil</b>: foto dan video hasil jepretan, bagikan, edit, hapus<br />Gallery and viewer: photos and videos you shot, share, edit, delete</sub></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
     <td align="center" width="60%"><img src="docs/assets/preview-level.png" alt="Horizon level, tilted and level" /><br /><sub><b>Level horizon</b>: putih saat miring, hijau saat rata / white when tilted, green when level</sub></td>
     <td align="center" width="40%"><img src="docs/assets/preview-permission.png" alt="Camera permission screen" width="260" /><br /><sub><b>Izin kamera</b><br />Permission screen</sub></td>
   </tr>
@@ -79,10 +86,12 @@
 | :--- | :--- |
 | **Kamera foto** | Pratinjau real-time, ganti lensa depan/belakang, flash (`Off`, `Auto`, `On`, `Torch`), pinch-to-zoom dan tombol zoom, kompensasi eksposur (EV), fokus manual berbasis diopter bila sensor mendukung, panduan komposisi (sepertiga, rasio emas, garis bidik, diagonal), pilihan resolusi JPEG langsung dari sensor. |
 | **Mode bawaan ponsel** | HDR, Malam, Potret, Haluskan wajah, dan Otomatis lewat CameraX Extensions. Memakai pemrosesan multi-frame milik pembuat ponsel dan hanya muncul bila ponsel membukanya untuk aplikasi pihak ketiga. |
-| **Film rail** | 11 profil film bawaan (Original, Leica Chrome, Sony Natural, Portra 400, Fuji Classic, Vivid Slide, Analog 78, Noir Cinema, M-Mono B&W, Golden Hour, Arctic Slate), slider intensitas 0 sampai 100%, dan preset kustom yang disimpan di Room. Dirender GPU yang sama untuk pratinjau, foto tersimpan, dan Darkroom. |
-| **Video** | Rekaman 1080p dengan timer dan cincin progres, pilihan FPS sesuai sensor, Electronic Video Stabilization dan Preview Stabilization hanya bila perangkat keras mendukung. |
+| **Film rail** | 11 filter film bawaan (Original, Leica Chrome, Sony Natural, Portra 400, Fuji Classic, Vivid Slide, Analog 78, Noir Cinema, M-Mono B&W, Golden Hour, Arctic Slate), slider intensitas 0 sampai 100%, dan preset kustom yang disimpan di Room. Setiap frame memperlihatkan **foto terakhirmu yang sudah terkena filter** (bukan kotak warna), dan memakai foto contoh bila galeri masih kosong. Dirender GPU yang sama untuk pratinjau, foto tersimpan, dan Darkroom. |
+| **Video** | Pilihan kualitas 4K, 1080p, 720p, dan 480p sesuai yang dilaporkan ponsel, timer dan cincin progres, pilihan FPS sesuai sensor. |
+| **Stabilizer** | Tiga pilihan: Mati, Standar (stabilisasi bawaan ponsel), dan **Gyro** (stabilizer perangkat lunak berbasis gyroscope, kamera belakang, mode Video). Ada juga **rana stabil** yang menunggu ponsel berhenti bergerak sebelum memotret. |
+| **Galeri** | Semua foto dan video dari `Pictures/Nimzz Camera` dan `Movies/Nimzz Camera`, tetap ada setelah aplikasi ditutup. Grid dengan lencana durasi video, penampil geser, putar video, bagikan, edit di Darkroom, dan hapus. |
 | **Level horizon** | Garis level dari accelerometer, muncul bersama panduan komposisi apa pun selain Off. Berubah hijau saat ponsel rata (toleransi sekitar 1 derajat). |
-| **Darkroom** | 10 kontrol grading GPU (eksposur, kontras, sorotan, bayangan, suhu, corak, saturasi, ketajaman, butiran film, vinyet), perbandingan sebelum/sesudah (geser atau tekan-tahan), simpan sebagai preset, impor lewat Photo Picker tanpa izin penyimpanan luas, ekspor resolusi penuh ke `Pictures/Nimzz Camera`. |
+| **Darkroom** | Tab **Filter** berisi thumbnail dari fotomu sendiri dengan penyaring kategori, dan tab **Sesuaikan** berisi 10 kontrol grading GPU (eksposur, kontras, sorotan, bayangan, suhu, corak, saturasi, ketajaman, butiran film, vinyet), perbandingan sebelum/sesudah (geser atau tekan-tahan), simpan sebagai preset, impor lewat Photo Picker tanpa izin penyimpanan luas, ekspor resolusi penuh ke `Pictures/Nimzz Camera`. |
 | **Dua bahasa** | Bahasa Indonesia dan English, mengikuti sistem atau dipilih langsung di Pengaturan tanpa memuat ulang kamera. |
 
 ### Yang baru di desain ini
@@ -113,7 +122,7 @@
 
 - **Photo camera**: live preview, front/rear switch, flash (`Off`, `Auto`, `On`, `Torch`), pinch zoom and zoom stops, hardware EV compensation, diopter-based manual focus where the sensor supports it, composition guides (thirds, golden ratio, crosshair, diagonal) and sensor-reported JPEG resolutions.
 - **Phone modes**: HDR, Night, Portrait, Face retouch and Auto through CameraX Extensions. They use the phone maker's own multi-frame processing and only appear when the phone exposes them to third-party apps.
-- **Film rail**: 11 built-in profiles, 0 to 100% intensity, and custom presets persisted with Room. The same GLSL shader renders the live preview, the saved photo and the Darkroom, so the look is identical everywhere.
+- **Film rail**: 11 built-in filters, each frame showing your latest photo with the filter applied (a sample scene when the gallery is empty), 0 to 100% intensity, and custom presets persisted with Room. The same GLSL shader renders the live preview, the saved photo and the Darkroom, so the look is identical everywhere.
 - **Video**: 1080p with a timer and a progress ring, sensor-reported FPS options, and EIS / Preview Stabilization enabled only when the hardware reports support.
 - **Horizon level**: accelerometer-based line shown with any composition guide other than Off. It turns green when the phone is level (about 1 degree tolerance).
 - **Darkroom**: 10 GPU adjustments, before/after by split wipe or press-and-hold, save as preset, zero-permission Photo Picker import, full-resolution export to `Pictures/Nimzz Camera`.
@@ -131,12 +140,12 @@ Angka yang tampil adalah ukuran JPEG yang dilaporkan driver kamera ponsel (lebar
 | Situasi | Hasilnya |
 | :--- | :--- |
 | Sensor 50, 108, atau 200 MP | Keluaran standar hampir selalu 12 sampai 12,5 MP karena piksel digabung (pixel binning). Pilihan **Max** muncul hanya bila sensor membuka mode resolusi penuh ke aplikasi pihak ketiga (Camera2 ultra high resolution, Android 12 ke atas). Banyak ponsel menyimpannya khusus untuk aplikasi kamera bawaan. |
-| Profil film aktif atau kamera depan | Foto diproses GPU dan disimpan dengan sisi terpanjang maksimal 4096 px, sekitar 12 MP, berapa pun pilihan resolusinya. |
-| Profil **Original** dan kamera belakang | JPEG dari sensor disimpan utuh tanpa diubah, jadi resolusinya persis seperti yang dipilih. |
+| Filter film aktif atau kamera depan | Foto diproses GPU dan disimpan dengan sisi terpanjang maksimal 6144 px bila RAM ponsel 5 GB ke atas (sekitar 24 MP), atau 4096 px (sekitar 12 MP) bila RAM lebih kecil. |
+| Filter **Original** dan kamera belakang | JPEG dari sensor disimpan utuh tanpa diubah, jadi resolusinya persis seperti yang dipilih. |
 
 Mode **Max** lambat dan bisa gagal di sebagian perangkat. Bila gagal, aplikasi otomatis kembali ke sesi kamera standar.
 
-Megapixel values come from the sizes the camera driver reports, so they are real. Sensors of 50, 108 or 200 MP normally output about 12 MP because pixels are binned; **Max** appears only when the phone exposes the sensor's full-resolution mode to third-party apps. A film profile or the front camera limits the saved photo to about 12 MP (4096 px long side). With **Original** on the rear camera, the sensor JPEG is saved untouched.
+Megapixel values come from the sizes the camera driver reports, so they are real. Sensors of 50, 108 or 200 MP normally output about 12 MP because pixels are binned; **Max** appears only when the phone exposes the sensor's full-resolution mode to third-party apps. A film filter or the front camera limits the saved photo to a 6144 px long side on phones with 5 GB of RAM or more, and 4096 px (about 12 MP) otherwise. With **Original** on the rear camera, the sensor JPEG is saved untouched.
 
 **Mode bawaan ponsel, mirip GCam? / Phone modes, like GCam?**
 
@@ -144,10 +153,54 @@ Menu **Pengaturan > Mode bawaan ponsel** memakai CameraX Extensions: HDR, Malam,
 
 - Mode hanya muncul bila ponsel mengimplementasikan Extensions untuk lensa tersebut. Jika tidak ada, menu menjelaskan bahwa ponsel tidak membukanya.
 - Aplikasi tidak bisa meniru HDR+ atau Night Sight milik Google. Yang bisa dilakukan adalah memanggil pemrosesan yang sudah ada di ponsel.
-- Saat mode aktif, kontrol manual tidak tersedia, stabilisasi pratinjau dimatikan, dan pada Android 12 ke bawah pratinjau film langsung tidak tampil. Profil film tetap diterapkan ke foto yang disimpan.
+- Saat mode aktif, kontrol manual tidak tersedia, stabilisasi pratinjau dimatikan, dan pada Android 12 ke bawah pratinjau film langsung tidak tampil. Filter film tetap diterapkan ke foto yang disimpan.
 - Hanya untuk mode Foto, bukan Video.
 
 The **Settings > Phone modes** section uses CameraX Extensions (HDR, Night, Portrait, Face retouch, Auto). These are the phone maker's own algorithms, not Google's HDR+, and they appear only when the phone implements Extensions for that lens. Manual controls and preview stabilization are off while a mode is active, and photo mode only.
+
+---
+
+<a id="media"></a>
+## <img src="docs/assets/icons/video.svg" width="22" height="22" align="top" alt="" /> Galeri, stabilizer, dan kualitas video / Gallery, stabilizer and video quality
+
+### Galeri / Gallery
+
+Thumbnail kiri bawah di layar kamera membuka galeri. Galeri membaca langsung dari MediaStore, jadi foto dan video lama tetap muncul setelah aplikasi dibuka ulang. Ketuk item untuk membuka penampil (geser kiri-kanan), putar video, bagikan, **Edit** (foto, dibuka di Darkroom), atau hapus. Di Android 11 ke atas, hapus memunculkan dialog konfirmasi dari sistem.
+
+The bottom-left thumbnail on the camera screen opens the gallery. It reads straight from MediaStore, so older photos and videos still show after the app restarts. Tap an item for the viewer (swipe between items), play video, share, **Edit** (photos open in the Darkroom) or delete. On Android 11 and newer, deleting shows the system confirmation dialog.
+
+### Stabilizer
+
+| Mode | Cara kerja / How it works |
+| :--- | :--- |
+| **Mati / Off** | Tanpa stabilisasi. Cocok memakai tripod. |
+| **Standar / Standard** | Stabilisasi elektronik bawaan ponsel (video dan pratinjau). Hanya muncul bila ponsel melaporkannya. |
+| **Gyro** | Stabilizer perangkat lunak. Gyroscope dibaca sekitar 200 kali per detik, gerak cepat dan lambat dipisah, lalu bingkai digeser dan diputar di GPU untuk meredam getaran tangan. Bingkai dipotong sekitar 12% sebagai ruang gerak. Berlaku di **kamera belakang, mode Video**. Kamera depan memakai stabilisasi bawaan. |
+| **Rana stabil / Steady shutter** | Saat memotret, aplikasi menunggu sampai 0,45 detik agar ponsel berhenti bergerak, lalu menjepret. Tidak mengubah bingkai. |
+
+Hal yang perlu diketahui / Things to know:
+
+- Gyro butuh sensor gyroscope. Bila ponsel tidak melaporkannya, pilihan Gyro tidak muncul. / Gyro needs a gyroscope; the option is hidden when the phone does not report one.
+- Stabilizer ini dibuat tanpa bisa diuji di perangkat fisik oleh pembuatnya. Bila video terlihat **lebih goyang** daripada tanpa stabilizer, nyalakan **Balik arah koreksi** di Pengaturan. Bila masih tidak membaik, pilih Standar atau Mati dan kirim laporan lewat Issues. / The stabilizer could not be tested on a physical phone by its author. If video looks shakier than without it, turn on **Flip correction direction** in Settings. If it still does not help, choose Standard or Off and open an issue.
+- Gyro tidak menggantikan OIS optik. Ia meredam getaran kecil saat berjalan atau memegang ponsel, bukan guncangan keras. 1080p disarankan; 4K lebih berat. / Gyro is not optical stabilization. It smooths small hand shake, not hard jolts. 1080p is recommended; 4K is heavier.
+- Bila Gyro gagal dimulai, aplikasi kembali ke kamera standar dan menampilkan pesan. / If Gyro fails to start, the app falls back to the standard camera and says so.
+- Filter film saat ini hanya diterapkan ke foto dan pratinjau, belum ke video. / Film filters currently apply to photos and the preview, not to recorded video.
+
+### Kualitas video / Video quality
+
+Pilihan di **Pengaturan > Kualitas video** dibuat dari daftar yang dilaporkan ponsel lewat CameraX (`Recorder.getVideoCapabilities`), jadi tidak ada opsi palsu. Pilihan FPS mengikuti sensor. / The options in **Settings > Video quality** come from what the phone reports through CameraX, so there are no fake choices. FPS options follow the sensor.
+
+### Catatan untuk POCO M5s / Notes for the POCO M5s
+
+Spesifikasi menurut [GSMArena](https://m.gsmarena.com/xiaomi_poco_m5s-11832.php): kamera utama 64 MP, video sampai 4K 30 fps dan 1080p 30/60/120 fps, kamera depan 13 MP. Tidak ada OIS yang dilaporkan, itulah alasan stabilizer Gyro dibuat.
+
+Specs according to GSMArena: 64 MP main camera, video up to 4K at 30 fps and 1080p at 30/60/120 fps, 13 MP selfie camera, and no reported OIS, which is why the Gyro stabilizer exists.
+
+| Hal | Kenyataannya / Reality |
+| :--- | :--- |
+| Foto 64 MP | Standar keluar sekitar 16 MP (pixel binning). **Max** hanya muncul bila Xiaomi membuka mode resolusi penuh ke aplikasi pihak ketiga, dan banyak ponsel MediaTek tidak melakukannya. Aplikasi menampilkan apa yang dilaporkan ponsel, tidak lebih. |
+| Video 4K | Muncul di Kualitas video hanya bila ponsel melaporkan 4K ke CameraX. Gyro di 4K bisa menjatuhkan frame, jadi 1080p lebih aman. |
+| Mode bawaan (HDR, Malam) | Muncul bila MIUI mengimplementasikan CameraX Extensions untuk lensa itu. Bila tidak, menunya menjelaskan hal tersebut. |
 
 ---
 
@@ -160,10 +213,10 @@ The **Settings > Phone modes** section uses CameraX Extensions (HDR, Night, Port
 | Zoom | Cubit viewfinder, atau ketuk `.5x`, `1x`, `2x`, `5x` (hanya yang didukung lensa). |
 | Ganti Foto / Video | Saklar kapsul di tengah dek bawah. |
 | Eksposur dan fokus manual / Manual exposure and focus | Chip **Manual** di kiri dek. Slider EV mengisi dari titik nol; **Reset** mengembalikan ke 0. |
-| Profil film / Film profiles | Chip kode preset di kanan dek (mode Foto). Geser film rail, ketuk frame, atur intensitas. Frame **New** membuat preset kustom. |
+| Filter film / Film filters | Chip kode preset di kanan dek (mode Foto). Geser film rail, ketuk frame yang menampilkan fotomu, atur intensitas. Frame **New** membuat preset kustom. |
 | Panduan dan level / Guides and level | Ikon kotak di bar atas mengganti panduan. Selain Off, level horizon ikut tampil. |
 | Pengaturan / Settings | Ikon slider di bar atas, atau ketuk pil telemetri di tengah. |
-| Buka Darkroom / Open Darkroom | Ketuk thumbnail foto terakhir di kiri bawah. |
+| Buka galeri / Open gallery | Ketuk thumbnail media terakhir di kiri bawah. Ikon tongkat sihir di galeri membuka Darkroom untuk impor foto, dan tombol **Edit** di penampil membuka foto itu. |
 | Bandingkan di Darkroom / Compare | Tombol **Compare** untuk split geser, atau tekan-tahan foto untuk melihat versi asli. |
 
 ---
@@ -225,7 +278,7 @@ The **Settings > Phone modes** section uses CameraX Extensions (HDR, Night, Port
 +-----------------------------------------------------------------------------+
 |                         Jetpack Compose UI (Material 3)                     |
 |   CameraScreen  ViewfinderOverlays  CameraControlPanels  FilterPresetDrawer |
-|   PhotoEditorScreen            ui/components  ui/theme (tokens, FaIcon)     |
+|   PhotoEditorScreen  GalleryScreen   ui/components  ui/theme (tokens, FaIcon)|
 +---------------------------+-------------------------------+-----------------+
                             | StateFlow / events            | CompositionLocal (ID/EN)
 +---------------------------v-------------------------------v-----------------+
@@ -238,6 +291,7 @@ The **Settings > Phone modes** section uses CameraX Extensions (HDR, Night, Port
 | NimzzCameraController|  |    ColorGradeShader    |  |  Room (custom presets) |
 | CameraCapabilityDet. |  | GlCameraSurfaceProc.   |  | DataStore (prefs, lang)|
 | CameraX + Camera2    |  | GpuPhotoRenderer       |  | Scoped MediaStore      |
+| GyroStabilizer       |  | preset thumbnails      |  | MediaRepository        |
 +---------------------+  +------------------------+  +------------------------+
 ```
 
@@ -260,13 +314,14 @@ Pratinjau filter memakai `CameraX SurfaceProcessor` (semua versi Android) dan, d
 |   +-- java/com/example/
 |   |   +-- MainActivity.kt
 |   |   +-- camera/               CameraCapabilityDetector, NimzzCameraController
-|   |   +-- data/                 DataStore preferences, Room presets
-|   |   +-- filter/               ColorGradeShader, GlCameraSurfaceProcessor, GpuPhotoRenderer, AgslPreviewEffect, MediaStorageHelper
+|   |   +-- data/                 DataStore preferences, Room presets, MediaRepository
+|   |   +-- filter/               ColorGradeShader, GlCameraSurfaceProcessor, GpuPhotoRenderer, GyroStabilizer, AgslPreviewEffect, MediaStorageHelper
 |   |   +-- model/                CameraModels (capabilities, ColorGradeParams, 11 presets)
 |   |   +-- ui/
 |   |   |   +-- camera/           CameraScreen, ViewfinderOverlays, CameraControlPanels, FilterPresetDrawer
-|   |   |   +-- components/       NimzzSlider, filmPerforations, brushes, haptics
+|   |   |   +-- components/       NimzzSlider, filmPerforations, haptics, Thumbnails (filter thumbnails)
 |   |   |   +-- editor/           PhotoEditorScreen
+|   |   |   +-- gallery/          GalleryScreen (grid, viewer, delete)
 |   |   |   +-- theme/            Color, Type, Theme, FaIcon
 |   |   +-- viewmodel/            CameraViewModel, PhotoEditorViewModel
 |   +-- res/
@@ -288,6 +343,8 @@ Pratinjau filter memakai `CameraX SurfaceProcessor` (semua versi Android) dan, d
 | `WRITE_EXTERNAL_STORAGE` | Simpan media di Android lama | Hanya `maxSdkVersion="28"`. Android 10+ memakai Scoped MediaStore tanpa izin |
 | Photo Picker | Impor foto ke Darkroom | Tanpa izin penyimpanan (`PickVisualMedia`) |
 | Accelerometer | Level horizon | Tidak butuh izin runtime |
+| Gyroscope | Stabilizer Gyro dan rana stabil | Tidak butuh izin runtime (sampling 200 Hz) |
+| MediaStore | Galeri membaca foto dan video milik aplikasi | Android 10+ tanpa izin tambahan. Android 9 ke bawah memakai izin penyimpanan yang sama dengan untuk menyimpan |
 
 Tidak ada izin internet dan tidak ada pelacakan. / There is no internet permission and no tracking.
 
@@ -370,6 +427,10 @@ git push origin v1.0.0
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | APK yang terpasang ditandatangani key lain (misalnya key otomatis cara C atau debug). Hapus instalasi lama atau selalu pakai satu key permanen. |
 | Release workflow memberi peringatan kuning soal key otomatis | Belum ada secret. Jalankan `scripts/setup-keys.sh` sekali. |
 | Fokus manual, EIS, atau zoom `.5x` tidak muncul | Memang disembunyikan karena sensor perangkat tidak melaporkannya. Lihat tabel Sensor capability di Pengaturan. |
+| Video lebih goyang saat Gyro aktif | Nyalakan **Balik arah koreksi** di Pengaturan, atau pilih Standar atau Mati. Stabilizer ini belum diuji di perangkat fisik oleh pembuatnya. |
+| Pilihan 4K tidak ada di Kualitas video | Ponsel tidak melaporkan 4K ke CameraX. Aplikasi tidak menampilkan opsi yang tidak dilaporkan. |
+| Thumbnail filter terlihat polos sebentar | Dirender GPU satu per satu saat pertama dibuka lalu disimpan sementara. Bila tetap polos, ponsel gagal membuat konteks GL offscreen dan frame memakai warna cadangan. |
+| Galeri kosong padahal ada foto | Galeri hanya menampilkan folder `Pictures/Nimzz Camera` dan `Movies/Nimzz Camera`. |
 | Menu Mode bawaan ponsel kosong atau tidak ada pilihan Max | Ponsel tidak membukanya untuk aplikasi pihak ketiga. Ini batas perangkat, bukan galat aplikasi. Lihat bagian Megapiksel di atas. |
 | Level horizon tidak tampil | Pilih panduan komposisi selain Off, dan pastikan ponsel punya accelerometer. Level disembunyikan saat ponsel datar menghadap atas atau bawah. |
 | Teks tidak berganti bahasa | Pilih bahasa di Pengaturan, bukan hanya bahasa sistem, atau pilih **System** untuk mengikuti sistem. |

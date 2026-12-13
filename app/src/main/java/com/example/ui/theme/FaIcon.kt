@@ -93,4 +93,25 @@ object FaIcon {
 
     @DrawableRes
     val Download: Int = R.drawable.ic_fa_download
+
+    @DrawableRes
+    val Play: Int = R.drawable.ic_fa_play
+
+    @DrawableRes
+    val ShareNodes: Int = R.drawable.ic_fa_share_nodes
+
+    @DrawableRes
+    val Xmark: Int = R.drawable.ic_fa_xmark
+
+    @DrawableRes
+    val Video: Int = R.drawable.ic_fa_video
+
+    @DrawableRes
+    val PenToSquare: Int = R.drawable.ic_fa_pen_to_square
+
+    @DrawableRes
+    val ChevronLeft: Int = R.drawable.ic_fa_chevron_left
+
+    @DrawableRes
+    val ChevronRight: Int = R.drawable.ic_fa_chevron_right
 }

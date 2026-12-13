@@ -43,9 +43,11 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.core.util.Consumer
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import com.example.filter.GlCameraSurfaceProcessor
+import com.example.filter.GyroStabilizer
 import com.example.filter.GpuPhotoRenderer
 import com.example.filter.MediaStorageHelper
 import com.example.model.CameraCapabilities
@@ -54,9 +56,11 @@ import com.example.model.ColorGradeParams
 import com.example.model.FlashMode
 import com.example.model.FpsOption
 import com.example.model.PhoneMode
+import com.example.model.VideoQualityOption
 import com.example.model.ResolutionOption
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executor
@@ -65,10 +69,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 private class ColorGradeCameraEffect(
+    targets: Int,
     executor: Executor,
     surfaceProcessor: SurfaceProcessor,
     errorListener: Consumer<Throwable>
-) : CameraEffect(PREVIEW, executor, surfaceProcessor, errorListener)
+) : CameraEffect(targets, executor, surfaceProcessor, errorListener)
 
 private data class SessionBindConfig(
     val lensFacing: Int,
@@ -78,7 +83,9 @@ private data class SessionBindConfig(
     val previewStabilization: Boolean,
     val videoStabilization: Boolean,
     val useLegacyGlEffect: Boolean,
-    val phoneMode: PhoneMode?
+    val phoneMode: PhoneMode?,
+    val softStabilizer: Boolean,
+    val videoQualityKey: String?
 )
 
 /**
@@ -104,6 +111,11 @@ class NimzzCameraController(private val appContext: Context) {
     private var manualFocusCurrentlyApplied = false
     private var extensionsManager: ExtensionsManager? = null
     private var extensionsUnavailable = false
+    private var softStabilizerFailed = false
+    private var processorFiltersEnabled = true
+    private var wantMotionSensor = false
+    private var observedOwner: LifecycleOwner? = null
+    private val gyroStabilizer = GyroStabilizer(appContext)
 
     // Cache inspected capabilities per camera ID so hardware probing runs once per lens.
     private val capabilitiesCache = HashMap<String, CameraCapabilities>()
@@ -119,7 +131,9 @@ class NimzzCameraController(private val appContext: Context) {
 
     fun updateLiveFilterParams(params: ColorGradeParams) {
         currentFilterParams = params
-        surfaceProcessor?.activeParams = params
+        if (processorFiltersEnabled) {
+            surfaceProcessor?.activeParams = params
+        }
     }
 
     @OptIn(ExperimentalCamera2Interop::class)
@@ -134,6 +148,10 @@ class NimzzCameraController(private val appContext: Context) {
         selectedFps: FpsOption?,
         previewStabilizationEnabled: Boolean,
         videoStabilizationEnabled: Boolean,
+        selectedVideoQuality: VideoQualityOption?,
+        softStabilizerEnabled: Boolean,
+        stabilizerFlipDirection: Boolean,
+        steadyShutterEnabled: Boolean,
         onCapabilitiesDetected: (CameraCapabilities) -> Unit,
         onZoomChanged: (Float) -> Unit,
         onError: (String) -> Unit
@@ -165,7 +183,10 @@ class NimzzCameraController(private val appContext: Context) {
                     .getOrDefault("lens_$currentLensFacing")
                 capabilitiesCache.getOrPut(cacheKey) {
                     CameraCapabilityDetector.inspect(provider, cameraInfo)
-                        .copy(supportedPhoneModes = detectPhoneModes(extManager, selector))
+                        .copy(
+                            supportedPhoneModes = detectPhoneModes(extManager, selector),
+                            hasGyroscope = gyroStabilizer.isAvailable
+                        )
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Capability inspection fallback: ${e.message}")
@@ -188,12 +209,34 @@ class NimzzCameraController(private val appContext: Context) {
                 ?: capabilities.supportedVideoFpsOptions.firstOrNull { it.maxFps == 30 }
                 ?: capabilities.supportedVideoFpsOptions.firstOrNull()
 
+            val effectiveVideoQuality = selectedVideoQuality
+                ?.takeIf { sel -> capabilities.supportedVideoQualities.any { it.key == sel.key } }
+                ?: capabilities.defaultVideoQuality
+
+            val effectiveSoftStab = softStabilizerEnabled &&
+                captureMode == CaptureMode.VIDEO &&
+                currentLensFacing == CameraSelector.LENS_FACING_BACK &&
+                capabilities.supportsGyroStabilizer &&
+                capabilities.supportsVideoRecording &&
+                !softStabilizerFailed
+
             val effectivePreviewStab =
                 capabilities.supportsPreviewStabilization &&
                     previewStabilizationEnabled &&
-                    effectivePhoneMode == null
+                    effectivePhoneMode == null &&
+                    !effectiveSoftStab
             val effectiveVideoStab =
-                capabilities.supportsVideoStabilization && videoStabilizationEnabled
+                capabilities.supportsVideoStabilization &&
+                    videoStabilizationEnabled &&
+                    !effectiveSoftStab
+
+            applyMotionSensors(
+                lifecycleOwner = lifecycleOwner,
+                capabilities = capabilities,
+                flip = stabilizerFlipDirection,
+                wanted = effectiveSoftStab ||
+                    (steadyShutterEnabled && captureMode == CaptureMode.PHOTO)
+            )
 
             // On API 33+, AGSL RenderEffect handles live GPU preview directly on PreviewView.
             // Use CameraX SurfaceProcessor only on API 24-32.
@@ -210,7 +253,9 @@ class NimzzCameraController(private val appContext: Context) {
                 previewStabilization = effectivePreviewStab,
                 videoStabilization = effectiveVideoStab,
                 useLegacyGlEffect = useLegacyGlEffect,
-                phoneMode = effectivePhoneMode
+                phoneMode = effectivePhoneMode,
+                softStabilizer = effectiveSoftStab,
+                videoQualityKey = if (captureMode == CaptureMode.VIDEO) effectiveVideoQuality?.key else null
             )
 
             // Skip redundant rebind when active session already matches desired config.
@@ -234,6 +279,8 @@ class NimzzCameraController(private val appContext: Context) {
                 useLegacyGlEffect = useLegacyGlEffect,
                 phoneMode = effectivePhoneMode,
                 extensionsManager = extManager,
+                softStabilizer = effectiveSoftStab,
+                videoQuality = effectiveVideoQuality,
                 onZoomChanged = onZoomChanged
             )
 
@@ -246,6 +293,11 @@ class NimzzCameraController(private val appContext: Context) {
             if (useLegacyGlEffect) {
                 legacyGlEffectFailed = true
                 releaseSurfaceProcessor()
+            }
+            if (effectiveSoftStab) {
+                softStabilizerFailed = true
+                releaseSurfaceProcessor()
+                onError("Gyro stabilizer could not start on this phone. Using the standard camera.")
             }
             val fallbackBound = tryBindSession(
                 provider = provider,
@@ -262,6 +314,8 @@ class NimzzCameraController(private val appContext: Context) {
                 useLegacyGlEffect = false,
                 phoneMode = null,
                 extensionsManager = null,
+                softStabilizer = false,
+                videoQuality = null,
                 onZoomChanged = onZoomChanged
             )
             if (fallbackBound) {
@@ -271,7 +325,9 @@ class NimzzCameraController(private val appContext: Context) {
                     previewStabilization = false,
                     videoStabilization = false,
                     useLegacyGlEffect = false,
-                    phoneMode = null
+                    phoneMode = null,
+                    softStabilizer = false,
+                    videoQualityKey = null
                 )
                 if (effectivePhoneMode != null) {
                     onError("This phone mode could not start. Using the standard camera.")
@@ -299,6 +355,8 @@ class NimzzCameraController(private val appContext: Context) {
         useLegacyGlEffect: Boolean,
         phoneMode: PhoneMode?,
         extensionsManager: ExtensionsManager?,
+        softStabilizer: Boolean,
+        videoQuality: VideoQualityOption?,
         onZoomChanged: (Float) -> Unit
     ): Boolean {
         return try {
@@ -324,15 +382,28 @@ class NimzzCameraController(private val appContext: Context) {
                 previewView.viewPort?.let { useCaseGroupBuilder.setViewPort(it) }
             }
 
-            if (useLegacyGlEffect) {
+            processorFiltersEnabled = !softStabilizer
+            if (useLegacyGlEffect || softStabilizer) {
                 val processor = ensureSurfaceProcessor()
-                processor.activeParams = currentFilterParams
+                processor.activeParams = if (softStabilizer) ColorGradeParams() else currentFilterParams
+                processor.stabilizer = gyroStabilizer
+                processor.stabilizerEnabled = softStabilizer
+                val effectTargets = if (softStabilizer) {
+                    CameraEffect.PREVIEW or CameraEffect.VIDEO_CAPTURE
+                } else {
+                    CameraEffect.PREVIEW
+                }
                 val effect = ColorGradeCameraEffect(
+                    targets = effectTargets,
                     executor = processor.glExecutor,
                     surfaceProcessor = processor,
                     errorListener = Consumer { err ->
                         Log.e(TAG, "GPU SurfaceProcessor error: ${err.message}", err)
-                        legacyGlEffectFailed = true
+                        if (softStabilizer) {
+                            softStabilizerFailed = true
+                        } else {
+                            legacyGlEffectFailed = true
+                        }
                     }
                 )
                 useCaseGroupBuilder.addEffect(effect)
@@ -366,9 +437,15 @@ class NimzzCameraController(private val appContext: Context) {
             } else {
                 imageCaptureUseCase = null
                 if (capabilities.supportsVideoRecording) {
+                    val targetQuality = when (videoQuality?.key) {
+                        "UHD" -> Quality.UHD
+                        "HD" -> Quality.HD
+                        "SD" -> Quality.SD
+                        else -> Quality.FHD
+                    }
                     val qualitySelector = QualitySelector.from(
-                        Quality.FHD,
-                        FallbackStrategy.lowerQualityOrHigherThan(Quality.FHD)
+                        targetQuality,
+                        FallbackStrategy.lowerQualityOrHigherThan(targetQuality)
                     )
                     val recorder = Recorder.Builder()
                         .setQualitySelector(qualitySelector)
@@ -419,6 +496,7 @@ class NimzzCameraController(private val appContext: Context) {
             }
 
             val observer = Observer<ZoomState> { zoomState ->
+                gyroStabilizer.zoomRatio = zoomState.zoomRatio
                 onZoomChanged(zoomState.zoomRatio)
             }
             zoomObserver = observer
@@ -428,6 +506,32 @@ class NimzzCameraController(private val appContext: Context) {
             Log.e(TAG, "Camera bind attempt failed (legacyGl=$useLegacyGlEffect): ${e.message}", e)
             false
         }
+    }
+
+    private fun applyMotionSensors(
+        lifecycleOwner: LifecycleOwner,
+        capabilities: CameraCapabilities,
+        flip: Boolean,
+        wanted: Boolean
+    ) {
+        gyroStabilizer.focalLengthMm = capabilities.focalLengthMm
+        gyroStabilizer.sensorWidthMm = capabilities.sensorWidthMm
+        gyroStabilizer.sensorOrientation = capabilities.sensorOrientation
+        gyroStabilizer.flipDirection = flip
+        wantMotionSensor = wanted
+        if (observedOwner !== lifecycleOwner) {
+            observedOwner = lifecycleOwner
+            lifecycleOwner.lifecycle.addObserver(object : DefaultLifecycleObserver {
+                override fun onStart(owner: LifecycleOwner) {
+                    if (wantMotionSensor) gyroStabilizer.start()
+                }
+
+                override fun onStop(owner: LifecycleOwner) {
+                    gyroStabilizer.stop()
+                }
+            })
+        }
+        if (wanted) gyroStabilizer.start() else gyroStabilizer.stop()
     }
 
     private fun withExtensions(
@@ -597,6 +701,7 @@ class NimzzCameraController(private val appContext: Context) {
     fun capturePhoto(
         scope: CoroutineScope,
         params: ColorGradeParams,
+        steadyShutter: Boolean,
         onSaved: (Uri) -> Unit,
         onError: (String) -> Unit
     ) {
@@ -608,7 +713,9 @@ class NimzzCameraController(private val appContext: Context) {
 
         val mirrorFront = currentLensFacing == CameraSelector.LENS_FACING_FRONT
 
-        imageCapture.takePicture(
+        val maxPhotoDimension = MediaStorageHelper.safeMaxPhotoDimension(appContext)
+
+        val shoot: () -> Unit = { imageCapture.takePicture(
             captureExecutor,
             object : ImageCapture.OnImageCapturedCallback() {
                 override fun onCaptureSuccess(image: ImageProxy) {
@@ -639,7 +746,7 @@ class NimzzCameraController(private val appContext: Context) {
                         } else {
                             val decoded = MediaStorageHelper.decodeJpegBytesOriented(
                                 jpegBytes = jpegBytes,
-                                maxDimension = 4096,
+                                maxDimension = maxPhotoDimension,
                                 mirrorHorizontally = mirrorFront
                             )
                             if (decoded == null) {
@@ -648,7 +755,7 @@ class NimzzCameraController(private val appContext: Context) {
                                 val graded = if (params.isNeutral()) {
                                     decoded
                                 } else {
-                                    GpuPhotoRenderer.renderBitmap(decoded, params, maxDimension = 4096).also {
+                                    GpuPhotoRenderer.renderBitmap(decoded, params, maxDimension = maxPhotoDimension).also {
                                         if (it !== decoded) decoded.recycle()
                                     }
                                 }
@@ -677,7 +784,20 @@ class NimzzCameraController(private val appContext: Context) {
                     }
                 }
             }
-        )
+        ) }
+
+        if (steadyShutter && gyroStabilizer.isAvailable && wantMotionSensor) {
+            scope.launch(Dispatchers.Main) {
+                var waited = 0L
+                while (waited < STEADY_MAX_WAIT_MS && !gyroStabilizer.isSteady(STEADY_THRESHOLD)) {
+                    delay(STEADY_POLL_MS)
+                    waited += STEADY_POLL_MS
+                }
+                shoot()
+            }
+        } else {
+            shoot()
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -735,6 +855,7 @@ class NimzzCameraController(private val appContext: Context) {
         activeRecording?.stop()
         activeRecording = null
         detachZoomObserver()
+        gyroStabilizer.stop()
         cameraProvider?.unbindAll()
         activeCamera = null
         lastBoundConfig = null
@@ -756,5 +877,8 @@ class NimzzCameraController(private val appContext: Context) {
 
     companion object {
         private const val TAG = "NimzzCameraController"
+        private const val STEADY_MAX_WAIT_MS = 450L
+        private const val STEADY_POLL_MS = 25L
+        private const val STEADY_THRESHOLD = 0.14f
     }
 }

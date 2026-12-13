@@ -21,7 +21,7 @@
     <string name="action_pick_photo">Impor foto dari galeri</string>
     <string name="action_toggle_flash">Ubah mode lampu kilat</string>
     <string name="action_camera_settings">Pengaturan kamera</string>
-    <string name="action_toggle_filters">Profil warna dan preset</string>
+    <string name="action_toggle_filters">Filter film</string>
     <string name="action_toggle_manual">Eksposur dan fokus manual</string>
     <string name="action_toggle_grid">Panduan komposisi</string>
     <string name="action_back">Kembali</string>
@@ -63,8 +63,8 @@
     <string name="settings_photo_resolution">Resolusi foto</string>
     <string name="settings_phone_mode">Mode bawaan ponsel</string>
     <string name="settings_phone_mode_none">Ponsel ini tidak membuka mode kamera bawaan untuk aplikasi pihak ketiga. Hanya aplikasi kamera bawaan ponsel yang bisa memakainya.</string>
-    <string name="settings_phone_mode_hint">Memakai pemrosesan multi-frame dari pembuat ponsel, seperti HDR dan malam. Saat mode aktif, kontrol manual dan pratinjau film langsung di Android 12 ke bawah tidak tersedia. Profil film tetap diterapkan ke foto yang disimpan.</string>
-    <string name="settings_resolution_hint">Kebanyakan ponsel menggabungkan piksel, jadi pilihan standar sekitar 12 MP walau sensornya 50 atau 200 MP. Max butuh mode resolusi penuh sensor dan disembunyikan bila ponsel tidak menyediakannya. Dengan profil film atau kamera depan, foto tersimpan dibatasi sekitar 12 MP; Original menyimpan file utuh.</string>
+    <string name="settings_phone_mode_hint">Memakai pemrosesan multi-frame dari pembuat ponsel, seperti HDR dan malam. Saat mode aktif, kontrol manual dan pratinjau film langsung di Android 12 ke bawah tidak tersedia. Filter film tetap diterapkan ke foto yang disimpan.</string>
+    <string name="settings_resolution_hint">Kebanyakan ponsel menggabungkan piksel, jadi pilihan standar sekitar 12 MP walau sensornya 50 atau 200 MP. Max butuh mode resolusi penuh sensor dan disembunyikan bila ponsel tidak menyediakannya. Dengan filter film atau kamera depan, foto tersimpan dibatasi sekitar 12 MP; Original menyimpan file utuh.</string>
     <string name="phone_mode_off">Mati</string>
     <string name="phone_mode_auto">Otomatis</string>
     <string name="phone_mode_hdr">HDR</string>
@@ -86,7 +86,7 @@
     <string name="settings_audio_tap_grant">Ketuk untuk mengizinkan mikrofon</string>
 
     <!-- Preset -->
-    <string name="presets_title">Profil warna</string>
+    <string name="presets_title">Filter</string>
     <string name="preset_create_new">Preset Baru</string>
     <string name="preset_save_dialog_title">Simpan preset kustom</string>
     <string name="preset_name_hint">Nama preset (cth. Senja Jakarta)</string>
@@ -107,7 +107,7 @@
     <string name="editor_after">Sesudah</string>
     <string name="editor_save_preset">Simpan Preset</string>
     <string name="editor_tab_adjust">Sesuaikan</string>
-    <string name="editor_tab_presets">Profil</string>
+    <string name="editor_tab_presets">Filter</string>
 
     <!-- Penggeser Editor -->
     <string name="adj_exposure">Eksposur</string>
@@ -139,4 +139,30 @@
     <string name="value_unavailable">Tidak tersedia</string>
     <string name="value_yes">Ya</string>
     <string name="value_none">Tidak ada</string>
+    <string name="settings_video_resolution">Kualitas video</string>
+    <string name="settings_video_quality_hint">Hanya menampilkan yang dilaporkan ponsel ini ke aplikasi. 4K lebih berat dan bisa menjatuhkan frame saat stabilizer gyro aktif.</string>
+    <string name="stabilizer_off">Mati</string>
+    <string name="stabilizer_standard">Standar</string>
+    <string name="stabilizer_gyro">Gyro</string>
+    <string name="settings_stabilizer_none">Ponsel ini tidak melaporkan stabilizer perangkat keras dan tidak punya gyroscope yang bisa dipakai aplikasi.</string>
+    <string name="settings_stabilizer_hint_off">Tanpa stabilisasi. Cocok bila memakai tripod.</string>
+    <string name="settings_stabilizer_hint_standard">Memakai stabilisasi elektronik bawaan ponsel.</string>
+    <string name="settings_stabilizer_hint_gyro">Stabilizer perangkat lunak berbasis gyroscope. Bekerja di kamera belakang pada mode Video dan memotong sekitar 12% bingkai.</string>
+    <string name="settings_stabilizer_flip">Balik arah koreksi</string>
+    <string name="settings_stabilizer_flip_hint">Nyalakan hanya jika video terlihat lebih goyang daripada tanpa stabilizer.</string>
+    <string name="settings_steady_shutter">Rana stabil</string>
+    <string name="settings_steady_shutter_hint">Menunggu sebentar sampai ponsel berhenti bergerak sebelum memotret.</string>
+    <string name="action_open_gallery">Buka galeri</string>
+    <string name="action_play">Putar video</string>
+    <string name="action_share">Bagikan</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_cancel">Batal</string>
+    <string name="gallery_title">Galeri</string>
+    <string name="gallery_counts">%1$d foto, %2$d video</string>
+    <string name="gallery_empty">Belum ada isinya</string>
+    <string name="gallery_empty_hint">Foto dan video dari Nimzz Camera akan muncul di sini.</string>
+    <string name="gallery_delete_title">Hapus file ini?</string>
+    <string name="gallery_delete_message">%1$s akan dihapus dari ponsel.</string>
+    <string name="preset_filter_all">Semua</string>
 </resources>

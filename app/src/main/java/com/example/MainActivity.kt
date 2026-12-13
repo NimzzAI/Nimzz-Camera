@@ -25,6 +25,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.AppLanguage
 import com.example.ui.camera.CameraScreen
 import com.example.ui.editor.PhotoEditorScreen
+import com.example.ui.gallery.GalleryScreen
 import com.example.ui.theme.NimzzCameraTheme
 import com.example.ui.theme.ObsidianBlack
 import com.example.viewmodel.CameraViewModel
@@ -33,6 +34,7 @@ import java.util.Locale
 
 private enum class AppDestination {
     CAMERA,
+    GALLERY,
     PHOTO_EDITOR
 }
 
@@ -58,6 +60,7 @@ private fun NimzzCameraApp(
 ) {
     var destination by remember { mutableStateOf(AppDestination.CAMERA) }
     var editorInitialUri by remember { mutableStateOf<Uri?>(null) }
+    var editorReturnsToGallery by remember { mutableStateOf(false) }
 
     val cameraState by cameraViewModel.uiState.collectAsStateWithLifecycle()
     val allPresets by cameraViewModel.allPresets.collectAsStateWithLifecycle()
@@ -92,8 +95,16 @@ private fun NimzzCameraApp(
                 AppDestination.CAMERA -> {
                     CameraScreen(
                         viewModel = cameraViewModel,
-                        onOpenEditor = { capturedUri ->
-                            editorInitialUri = capturedUri
+                        onOpenGallery = { destination = AppDestination.GALLERY }
+                    )
+                }
+
+                AppDestination.GALLERY -> {
+                    GalleryScreen(
+                        onBack = { destination = AppDestination.CAMERA },
+                        onOpenEditor = { uri ->
+                            editorInitialUri = uri
+                            editorReturnsToGallery = true
                             destination = AppDestination.PHOTO_EDITOR
                         }
                     )
@@ -104,7 +115,13 @@ private fun NimzzCameraApp(
                         initialUri = editorInitialUri,
                         presets = allPresets,
                         viewModel = editorViewModel,
-                        onBack = { destination = AppDestination.CAMERA },
+                        onBack = {
+                            destination = if (editorReturnsToGallery) {
+                                AppDestination.GALLERY
+                            } else {
+                                AppDestination.CAMERA
+                            }
+                        },
                         onPhotoExported = { exportedUri ->
                             cameraViewModel.onPhotoSaved(exportedUri)
                         }

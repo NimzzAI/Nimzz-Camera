@@ -22,6 +22,8 @@ class GlColorGradeProgram(private val isExternalOes: Boolean) {
     private var uTexMatrixLoc = -1
     private var uTextureLoc = -1
     private var uTexelSizeLoc = -1
+    private var uStabMatLoc = -1
+    private var uStabOffsetLoc = -1
 
     private var uExposureLoc = -1
     private var uContrastLoc = -1
@@ -40,6 +42,8 @@ class GlColorGradeProgram(private val isExternalOes: Boolean) {
     private var uBwWeightsLoc = -1
     private var uGrainSeedLoc = -1
 
+    private val stabMatrix = FloatArray(4)
+
     private val vertexBuffer: FloatBuffer = createFloatBuffer(QUAD_VERTICES)
     private val texCoordBuffer: FloatBuffer = createFloatBuffer(QUAD_TEX_COORDS)
 
@@ -52,6 +56,8 @@ class GlColorGradeProgram(private val isExternalOes: Boolean) {
             uTexMatrixLoc = GLES20.glGetUniformLocation(programId, "uTexMatrix")
             uTextureLoc = GLES20.glGetUniformLocation(programId, "uTexture")
             uTexelSizeLoc = GLES20.glGetUniformLocation(programId, "uTexelSize")
+            uStabMatLoc = GLES20.glGetUniformLocation(programId, "uStabMat")
+            uStabOffsetLoc = GLES20.glGetUniformLocation(programId, "uStabOffset")
 
             uExposureLoc = GLES20.glGetUniformLocation(programId, "uExposure")
             uContrastLoc = GLES20.glGetUniformLocation(programId, "uContrast")
@@ -81,7 +87,8 @@ class GlColorGradeProgram(private val isExternalOes: Boolean) {
         width: Int,
         height: Int,
         params: ColorGradeParams,
-        grainSeed: Float = 1.0f
+        grainSeed: Float = 1.0f,
+        stabilizer: StabilizerFrame? = null
     ) {
         if (programId == 0) return
 
@@ -97,6 +104,17 @@ class GlColorGradeProgram(private val isExternalOes: Boolean) {
         GLES20.glBindTexture(textureTarget, textureId)
         GLES20.glUniform1i(uTextureLoc, 0)
         GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0)
+        if (stabilizer != null) {
+            stabMatrix[0] = stabilizer.m00
+            stabMatrix[1] = stabilizer.m10
+            stabMatrix[2] = stabilizer.m01
+            stabMatrix[3] = stabilizer.m11
+            GLES20.glUniformMatrix2fv(uStabMatLoc, 1, false, stabMatrix, 0)
+            GLES20.glUniform2f(uStabOffsetLoc, stabilizer.offsetS, stabilizer.offsetT)
+        } else {
+            GLES20.glUniformMatrix2fv(uStabMatLoc, 1, false, IDENTITY_2X2, 0)
+            GLES20.glUniform2f(uStabOffsetLoc, 0f, 0f)
+        }
 
         val safeW = width.coerceAtLeast(1).toFloat()
         val safeH = height.coerceAtLeast(1).toFloat()
@@ -164,15 +182,20 @@ class GlColorGradeProgram(private val isExternalOes: Boolean) {
             1f, 1f
         )
 
+        private val IDENTITY_2X2 = floatArrayOf(1f, 0f, 0f, 1f)
+
         private const val VERTEX_SHADER = """
             attribute vec4 aPosition;
             attribute vec4 aTexCoord;
             uniform mat4 uTexMatrix;
+            uniform mat2 uStabMat;
+            uniform vec2 uStabOffset;
             varying vec2 vTexCoord;
             varying vec2 vScreenUv;
             void main() {
                 gl_Position = aPosition;
-                vTexCoord = (uTexMatrix * aTexCoord).xy;
+                vec2 base = (uTexMatrix * aTexCoord).xy;
+                vTexCoord = uStabMat * (base - vec2(0.5)) + vec2(0.5) + uStabOffset;
                 vScreenUv = aTexCoord.xy;
             }
         """

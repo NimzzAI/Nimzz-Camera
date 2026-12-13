@@ -209,13 +209,14 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
         if (state.isExporting) return
 
         val params = state.effectiveParams(cachedPresets)
+        val exportMax = MediaStorageHelper.safeMaxPhotoDimension(getApplication())
         _uiState.update { it.copy(isExporting = true) }
 
         viewModelScope.launch {
             val fullBitmap = MediaStorageHelper.decodeUriOriented(
                 context = getApplication(),
                 uri = uri,
-                maxDimension = EXPORT_MAX_DIMENSION
+                maxDimension = exportMax
             )
             if (fullBitmap == null) {
                 _uiState.update {
@@ -228,7 +229,7 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
                 if (params.isNeutral()) {
                     fullBitmap
                 } else {
-                    GpuPhotoRenderer.renderBitmap(fullBitmap, params, EXPORT_MAX_DIMENSION).also {
+                    GpuPhotoRenderer.renderBitmap(fullBitmap, params, exportMax).also {
                         if (it !== fullBitmap) fullBitmap.recycle()
                     }
                 }
@@ -290,6 +291,5 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
 
     companion object {
         private const val PREVIEW_MAX_DIMENSION = 1440
-        private const val EXPORT_MAX_DIMENSION = 4096
     }
 }

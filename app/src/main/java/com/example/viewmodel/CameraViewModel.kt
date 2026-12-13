@@ -6,6 +6,7 @@ import androidx.camera.core.CameraSelector
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CameraPreferencesRepository
+import com.example.data.MediaRepository
 import com.example.data.NimzzDatabase
 import com.example.data.PresetRepository
 import com.example.model.AppLanguage
@@ -18,6 +19,8 @@ import com.example.model.FlashMode
 import com.example.model.FpsOption
 import com.example.model.GridGuide
 import com.example.model.PhoneMode
+import com.example.model.StabilizerMode
+import com.example.model.VideoQualityOption
 import com.example.model.ResolutionOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,6 +51,10 @@ data class CameraUiState(
     val manualFocusProgress: Float = 0f, // 0f = Infinity, 1f = Macro (min focus distance)
     val selectedResolution: ResolutionOption? = null,
     val selectedPhoneMode: PhoneMode? = null,
+    val stabilizerMode: StabilizerMode = StabilizerMode.GYRO,
+    val selectedVideoQualityKey: String? = null,
+    val stabilizerFlip: Boolean = false,
+    val steadyShutter: Boolean = true,
     val selectedFps: FpsOption? = null,
     val videoStabilizationEnabled: Boolean = true,
     val previewStabilizationEnabled: Boolean = true,
@@ -60,11 +67,17 @@ data class CameraUiState(
     val recordingDurationMs: Long = 0L,
     val lastCapturedPhotoUri: Uri? = null,
     val lastCapturedVideoUri: Uri? = null,
+    val latestMediaUri: Uri? = null,
+    val latestMediaIsVideo: Boolean = false,
     val shutterFlashPulse: Long = 0L,
     val statusMessage: String? = null
 ) {
     val currentEv: Float
         get() = exposureIndex * capabilities.exposureStepEv
+
+    val selectedVideoQuality: VideoQualityOption?
+        get() = capabilities.supportedVideoQualities.firstOrNull { it.key == selectedVideoQualityKey }
+            ?: capabilities.defaultVideoQuality
 
     val activePhoneMode: PhoneMode?
         get() = selectedPhoneMode?.takeIf {
@@ -96,7 +109,17 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     private var savedResolutionKey: String? = null
 
+    fun refreshLatestMedia() {
+        viewModelScope.launch {
+            val latest = MediaRepository.latest(getApplication())
+            _uiState.update {
+                it.copy(latestMediaUri = latest?.uri, latestMediaIsVideo = latest?.isVideo ?: false)
+            }
+        }
+    }
+
     init {
+        refreshLatestMedia()
         viewModelScope.launch {
             prefsRepository.preferences.collect { prefs ->
                 savedResolutionKey = prefs.selectedResolutionKey
@@ -107,6 +130,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                         flashMode = prefs.flashMode,
                         activePresetId = prefs.activePresetId,
                         selectedPhoneMode = prefs.selectedPhoneMode,
+                        stabilizerMode = prefs.stabilizerMode,
+                        selectedVideoQualityKey = prefs.selectedVideoQualityKey,
+                        stabilizerFlip = prefs.stabilizerFlip,
+                        steadyShutter = prefs.steadyShutter,
                         filterIntensity = prefs.filterIntensity,
                         videoStabilizationEnabled = prefs.videoStabilizationEnabled,
                         previewStabilizationEnabled = prefs.previewStabilizationEnabled,
@@ -272,6 +299,26 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { prefsRepository.setSelectedResolutionKey(option.key) }
     }
 
+    fun selectStabilizerMode(mode: StabilizerMode) {
+        _uiState.update { it.copy(stabilizerMode = mode) }
+        viewModelScope.launch { prefsRepository.setStabilizerMode(mode) }
+    }
+
+    fun selectVideoQuality(option: VideoQualityOption) {
+        _uiState.update { it.copy(selectedVideoQualityKey = option.key) }
+        viewModelScope.launch { prefsRepository.setSelectedVideoQualityKey(option.key) }
+    }
+
+    fun setStabilizerFlip(enabled: Boolean) {
+        _uiState.update { it.copy(stabilizerFlip = enabled) }
+        viewModelScope.launch { prefsRepository.setStabilizerFlip(enabled) }
+    }
+
+    fun setSteadyShutter(enabled: Boolean) {
+        _uiState.update { it.copy(steadyShutter = enabled) }
+        viewModelScope.launch { prefsRepository.setSteadyShutter(enabled) }
+    }
+
     fun selectPhoneMode(mode: PhoneMode?) {
         _uiState.update { it.copy(selectedPhoneMode = mode) }
         viewModelScope.launch { prefsRepository.setSelectedPhoneMode(mode) }
@@ -349,6 +396,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 isCapturingPhoto = false,
                 lastCapturedPhotoUri = uri,
+                latestMediaUri = uri,
+                latestMediaIsVideo = false,
                 statusMessage = message ?: it.statusMessage
             )
         }
@@ -383,6 +432,8 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 isRecordingVideo = false,
                 recordingDurationMs = 0L,
                 lastCapturedVideoUri = uri ?: it.lastCapturedVideoUri,
+                latestMediaUri = uri ?: it.latestMediaUri,
+                latestMediaIsVideo = if (uri != null) true else it.latestMediaIsVideo,
                 statusMessage = if (uri != null) savedMessage ?: it.statusMessage else it.statusMessage
             )
         }

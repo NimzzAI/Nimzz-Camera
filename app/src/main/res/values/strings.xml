@@ -21,7 +21,7 @@
     <string name="action_pick_photo">Import photo from gallery</string>
     <string name="action_toggle_flash">Toggle flash mode</string>
     <string name="action_camera_settings">Camera settings</string>
-    <string name="action_toggle_filters">Color profiles and presets</string>
+    <string name="action_toggle_filters">Film filters</string>
     <string name="action_toggle_manual">Manual exposure and focus</string>
     <string name="action_toggle_grid">Composition guides</string>
     <string name="action_back">Navigate back</string>
@@ -63,8 +63,8 @@
     <string name="settings_photo_resolution">Photo resolution</string>
     <string name="settings_phone_mode">Phone modes</string>
     <string name="settings_phone_mode_none">This phone does not offer built-in camera modes to third-party apps. Only the phone\'s own camera app can use them.</string>
-    <string name="settings_phone_mode_hint">Runs the phone maker\'s own multi-frame processing, like HDR and night. While a mode is on, manual controls and the live film preview on Android 12 and older are unavailable. Film profiles still apply to the saved photo.</string>
-    <string name="settings_resolution_hint">Most phones merge pixels, so the standard choice is around 12 MP even on a 50 or 200 MP sensor. Max needs the sensor\'s full-resolution mode and is hidden when the phone does not offer it. With a film profile or the front camera, the saved photo is limited to about 12 MP; Original keeps the full file.</string>
+    <string name="settings_phone_mode_hint">Runs the phone maker\'s own multi-frame processing, like HDR and night. While a mode is on, manual controls and the live film preview on Android 12 and older are unavailable. Film filters still apply to the saved photo.</string>
+    <string name="settings_resolution_hint">Most phones merge pixels, so the standard choice is around 12 MP even on a 50 or 200 MP sensor. Max needs the sensor\'s full-resolution mode and is hidden when the phone does not offer it. With a film filter or the front camera, the saved photo is limited to about 12 MP; Original keeps the full file.</string>
     <string name="phone_mode_off">Off</string>
     <string name="phone_mode_auto">Auto</string>
     <string name="phone_mode_hdr">HDR</string>
@@ -86,7 +86,7 @@
     <string name="settings_audio_tap_grant">Tap to grant microphone access</string>
 
     <!-- Presets -->
-    <string name="presets_title">Color profiles</string>
+    <string name="presets_title">Filters</string>
     <string name="preset_create_new">New Preset</string>
     <string name="preset_save_dialog_title">Save custom preset</string>
     <string name="preset_name_hint">Preset name (e.g. Tokyo Dusk)</string>
@@ -107,7 +107,7 @@
     <string name="editor_after">After</string>
     <string name="editor_save_preset">Save Preset</string>
     <string name="editor_tab_adjust">Adjust</string>
-    <string name="editor_tab_presets">Profiles</string>
+    <string name="editor_tab_presets">Filters</string>
 
     <!-- Editor Sliders -->
     <string name="adj_exposure">Exposure</string>
@@ -139,4 +139,30 @@
     <string name="value_unavailable">Not available</string>
     <string name="value_yes">Yes</string>
     <string name="value_none">None</string>
+    <string name="settings_video_resolution">Video quality</string>
+    <string name="settings_video_quality_hint">Shows only what this phone reports to apps. 4K is heavier and can drop frames with the gyro stabilizer.</string>
+    <string name="stabilizer_off">Off</string>
+    <string name="stabilizer_standard">Standard</string>
+    <string name="stabilizer_gyro">Gyro</string>
+    <string name="settings_stabilizer_none">This phone does not report a hardware stabilizer and has no gyroscope usable by apps.</string>
+    <string name="settings_stabilizer_hint_off">No stabilization. Fine on a tripod.</string>
+    <string name="settings_stabilizer_hint_standard">Uses the phone\'s own electronic stabilization.</string>
+    <string name="settings_stabilizer_hint_gyro">Software stabilizer using the gyroscope. Works on the rear camera in Video mode and crops about 12% of the frame.</string>
+    <string name="settings_stabilizer_flip">Flip correction direction</string>
+    <string name="settings_stabilizer_flip_hint">Turn on only if the video looks shakier than without the stabilizer.</string>
+    <string name="settings_steady_shutter">Steady shutter</string>
+    <string name="settings_steady_shutter_hint">Waits a moment for the phone to stop moving before taking a photo.</string>
+    <string name="action_open_gallery">Open gallery</string>
+    <string name="action_play">Play video</string>
+    <string name="action_share">Share</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="gallery_title">Gallery</string>
+    <string name="gallery_counts">%1$d photos, %2$d videos</string>
+    <string name="gallery_empty">Nothing here yet</string>
+    <string name="gallery_empty_hint">Photos and videos you take with Nimzz Camera show up here.</string>
+    <string name="gallery_delete_title">Delete this file?</string>
+    <string name="gallery_delete_message">%1$s will be removed from your phone.</string>
+    <string name="preset_filter_all">All</string>
 </resources>

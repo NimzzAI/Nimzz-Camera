@@ -29,6 +29,20 @@ enum class GridGuide(val label: String) {
     DIAGONAL("Diagonal")
 }
 
+enum class StabilizerMode {
+    OFF,
+    STANDARD,
+    GYRO
+}
+
+@Immutable
+data class VideoQualityOption(
+    val key: String,
+    val label: String,
+    val width: Int,
+    val height: Int
+)
+
 enum class PhoneMode {
     AUTO,
     HDR,
@@ -96,8 +110,20 @@ data class CameraCapabilities(
     val supportedPhotoResolutions: List<ResolutionOption> = emptyList(),
     val supportedVideoFpsOptions: List<FpsOption> = listOf(FpsOption(30, 30)),
     val supportedPhoneModes: List<PhoneMode> = emptyList(),
+    val supportedVideoQualities: List<VideoQualityOption> = emptyList(),
+    val focalLengthMm: Float = 0f,
+    val sensorWidthMm: Float = 0f,
+    val sensorOrientation: Int = 90,
+    val hasGyroscope: Boolean = false,
     val hardwareLevelLabel: String = "STANDARD"
 ) {
+    val defaultVideoQuality: VideoQualityOption?
+        get() = supportedVideoQualities.firstOrNull { it.key == "FHD" }
+            ?: supportedVideoQualities.firstOrNull()
+
+    val supportsGyroStabilizer: Boolean
+        get() = hasGyroscope && focalLengthMm > 0f && sensorWidthMm > 0f
+
     val defaultPhotoResolution: ResolutionOption?
         get() = supportedPhotoResolutions.firstOrNull { !it.isHighRes }
             ?: supportedPhotoResolutions.firstOrNull()

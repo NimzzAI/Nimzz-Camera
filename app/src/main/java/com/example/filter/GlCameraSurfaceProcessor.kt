@@ -31,6 +31,12 @@ class GlCameraSurfaceProcessor : SurfaceProcessor {
     @Volatile
     var activeParams: ColorGradeParams = ColorGradeParams()
 
+    @Volatile
+    var stabilizer: GyroStabilizer? = null
+
+    @Volatile
+    var stabilizerEnabled: Boolean = false
+
     private val glThread = HandlerThread("NimzzGlCameraProcessor").apply { start() }
     private val glHandler = Handler(glThread.looper)
     val glExecutor: Executor = Executor { command ->
@@ -51,7 +57,9 @@ class GlCameraSurfaceProcessor : SurfaceProcessor {
     private data class InputSource(
         val oesTextureId: Int,
         val surfaceTexture: SurfaceTexture,
-        val surface: Surface
+        val surface: Surface,
+        val width: Int,
+        val height: Int
     )
 
     private var activeInput: InputSource? = null
@@ -214,7 +222,13 @@ class GlCameraSurfaceProcessor : SurfaceProcessor {
                 setDefaultBufferSize(request.resolution.width, request.resolution.height)
             }
             val surface = Surface(st)
-            val source = InputSource(texId, st, surface)
+            val source = InputSource(
+                texId,
+                st,
+                surface,
+                request.resolution.width,
+                request.resolution.height
+            )
 
             // Detach callback from previous input without destroying it prematurely;
             // CameraX will invoke its provideSurface completion callback when safe.
@@ -309,6 +323,20 @@ class GlCameraSurfaceProcessor : SurfaceProcessor {
         val timestampNs = source.surfaceTexture.timestamp
         frameCounter = (frameCounter + 1f) % 60f
 
+        val stabFrame: StabilizerFrame? = if (stabilizerEnabled) {
+            stabilizer?.frameFor(timestampNs, source.width, source.height)
+                ?: StabilizerFrame(
+                    m00 = 1f / GyroStabilizer.CROP_ZOOM,
+                    m01 = 0f,
+                    m10 = 0f,
+                    m11 = 1f / GyroStabilizer.CROP_ZOOM,
+                    offsetS = 0f,
+                    offsetT = 0f
+                )
+        } else {
+            null
+        }
+
         val entries = outputSurfaces.entries.toList()
         for ((surfaceOutput, target) in entries) {
             if (!target.surface.isValid) {
@@ -330,7 +358,8 @@ class GlCameraSurfaceProcessor : SurfaceProcessor {
                 width = target.width,
                 height = target.height,
                 params = params,
-                grainSeed = frameCounter
+                grainSeed = frameCounter,
+                stabilizer = stabFrame
             )
 
             runCatching {

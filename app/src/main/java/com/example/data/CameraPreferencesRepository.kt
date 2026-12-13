@@ -13,6 +13,7 @@ import com.example.model.BuiltInPresets
 import com.example.model.FlashMode
 import com.example.model.GridGuide
 import com.example.model.PhoneMode
+import com.example.model.StabilizerMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -30,7 +31,11 @@ data class StoredCameraPrefs(
     val previewStabilizationEnabled: Boolean = true,
     val recordAudioEnabled: Boolean = true,
     val selectedResolutionKey: String? = null,
-    val selectedPhoneMode: PhoneMode? = null
+    val selectedPhoneMode: PhoneMode? = null,
+    val stabilizerMode: StabilizerMode = StabilizerMode.GYRO,
+    val selectedVideoQualityKey: String? = null,
+    val stabilizerFlip: Boolean = false,
+    val steadyShutter: Boolean = true
 )
 
 class CameraPreferencesRepository(private val context: Context) {
@@ -46,6 +51,10 @@ class CameraPreferencesRepository(private val context: Context) {
         val RECORD_AUDIO = booleanPreferencesKey("record_audio")
         val PHOTO_RES_KEY = stringPreferencesKey("photo_resolution_key")
         val PHONE_MODE = stringPreferencesKey("phone_mode")
+        val STABILIZER_MODE = stringPreferencesKey("stabilizer_mode")
+        val VIDEO_QUALITY_KEY = stringPreferencesKey("video_quality_key")
+        val STABILIZER_FLIP = booleanPreferencesKey("stabilizer_flip")
+        val STEADY_SHUTTER = booleanPreferencesKey("steady_shutter")
     }
 
     val preferences: Flow<StoredCameraPrefs> = context.cameraPrefsDataStore.data.map { prefs ->
@@ -66,7 +75,13 @@ class CameraPreferencesRepository(private val context: Context) {
             recordAudioEnabled = prefs[Keys.RECORD_AUDIO] ?: true,
             selectedResolutionKey = prefs[Keys.PHOTO_RES_KEY],
             selectedPhoneMode = prefs[Keys.PHONE_MODE]
-                ?.let { name -> PhoneMode.entries.firstOrNull { it.name == name } }
+                ?.let { name -> PhoneMode.entries.firstOrNull { it.name == name } },
+            stabilizerMode = prefs[Keys.STABILIZER_MODE]
+                ?.let { name -> StabilizerMode.entries.firstOrNull { it.name == name } }
+                ?: StabilizerMode.GYRO,
+            selectedVideoQualityKey = prefs[Keys.VIDEO_QUALITY_KEY],
+            stabilizerFlip = prefs[Keys.STABILIZER_FLIP] ?: false,
+            steadyShutter = prefs[Keys.STEADY_SHUTTER] ?: true
         )
     }
 
@@ -106,6 +121,22 @@ class CameraPreferencesRepository(private val context: Context) {
         context.cameraPrefsDataStore.edit {
             if (mode == null) it.remove(Keys.PHONE_MODE) else it[Keys.PHONE_MODE] = mode.name
         }
+    }
+
+    suspend fun setStabilizerMode(mode: StabilizerMode) {
+        context.cameraPrefsDataStore.edit { it[Keys.STABILIZER_MODE] = mode.name }
+    }
+
+    suspend fun setSelectedVideoQualityKey(key: String) {
+        context.cameraPrefsDataStore.edit { it[Keys.VIDEO_QUALITY_KEY] = key }
+    }
+
+    suspend fun setStabilizerFlip(enabled: Boolean) {
+        context.cameraPrefsDataStore.edit { it[Keys.STABILIZER_FLIP] = enabled }
+    }
+
+    suspend fun setSteadyShutter(enabled: Boolean) {
+        context.cameraPrefsDataStore.edit { it[Keys.STEADY_SHUTTER] = enabled }
     }
 
     suspend fun setSelectedResolutionKey(key: String) {

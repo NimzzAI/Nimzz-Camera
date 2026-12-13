@@ -1,5 +1,6 @@
 package com.example.filter
 
+import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -25,6 +26,14 @@ object MediaStorageHelper {
 
     private const val PHOTO_ALBUM = "Pictures/Nimzz Camera"
     const val VIDEO_ALBUM = "Movies/Nimzz Camera"
+
+    fun safeMaxPhotoDimension(context: Context): Int {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        manager?.getMemoryInfo(info)
+        val totalGb = info.totalMem / (1024f * 1024f * 1024f)
+        return if (totalGb >= 5f) 6144 else 4096
+    }
 
     fun createDisplayName(prefix: String): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())

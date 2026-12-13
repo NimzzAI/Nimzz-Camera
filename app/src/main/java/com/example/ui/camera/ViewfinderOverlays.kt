@@ -410,7 +410,7 @@ fun CameraTopHudBar(
                     )
                 }
             } else {
-                add(state.capabilities.videoQualityLabel to SilverEngraving)
+                add((state.selectedVideoQuality?.label ?: state.capabilities.videoQualityLabel) to SilverEngraving)
                 add((state.selectedFps?.shortLabel ?: "30fps") to SilverEngraving)
                 if (state.capabilities.supportsVideoStabilization && state.videoStabilizationEnabled) {
                     add("EIS" to TelemetryAmber)

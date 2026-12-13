@@ -87,13 +87,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
+import com.example.ui.components.MediaThumb
 import com.example.R
 import com.example.camera.NimzzCameraController
 import com.example.filter.AgslPreviewEffect
 import com.example.model.BuiltInPresets
 import com.example.model.CaptureMode
 import com.example.model.GridGuide
+import com.example.model.StabilizerMode
 import com.example.model.formatEvValue
 import com.example.ui.components.NimzzBrushes
 import com.example.ui.components.rememberFirmClick
@@ -115,7 +116,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun CameraScreen(
     viewModel: CameraViewModel,
-    onOpenEditor: (Uri?) -> Unit,
+    onOpenGallery: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -126,6 +127,10 @@ fun CameraScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val allPresets by viewModel.allPresets.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshLatestMedia()
+    }
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -257,8 +262,10 @@ fun CameraScreen(
         uiState.selectedResolution?.key,
         uiState.selectedPhoneMode,
         uiState.selectedFps,
-        uiState.previewStabilizationEnabled,
-        uiState.videoStabilizationEnabled
+        uiState.stabilizerMode,
+        uiState.selectedVideoQualityKey,
+        uiState.stabilizerFlip,
+        uiState.steadyShutter
     ) {
         val pv = previewViewRef ?: return@LaunchedEffect
         cameraController.bindCamera(
@@ -270,8 +277,12 @@ fun CameraScreen(
             selectedResolution = uiState.selectedResolution,
             selectedPhoneMode = uiState.selectedPhoneMode,
             selectedFps = uiState.selectedFps,
-            previewStabilizationEnabled = uiState.previewStabilizationEnabled,
-            videoStabilizationEnabled = uiState.videoStabilizationEnabled,
+            previewStabilizationEnabled = uiState.stabilizerMode == StabilizerMode.STANDARD,
+            videoStabilizationEnabled = uiState.stabilizerMode == StabilizerMode.STANDARD,
+            selectedVideoQuality = uiState.selectedVideoQuality,
+            softStabilizerEnabled = uiState.stabilizerMode == StabilizerMode.GYRO,
+            stabilizerFlipDirection = uiState.stabilizerFlip,
+            steadyShutterEnabled = uiState.steadyShutter,
             onCapabilitiesDetected = viewModel::onCapabilitiesDetected,
             onZoomChanged = viewModel::onZoomChanged,
             onError = viewModel::postStatusMessage
@@ -424,7 +435,9 @@ fun CameraScreen(
                     },
                     onIntensityChange = viewModel::setFilterIntensity,
                     onOpenCreatePreset = { showCreatePresetDialog = true },
-                    onDeleteCustomPreset = viewModel::deleteCustomPreset
+                    onDeleteCustomPreset = viewModel::deleteCustomPreset,
+                    latestMediaUri = uiState.latestMediaUri,
+                    latestMediaIsVideo = uiState.latestMediaIsVideo
                 )
             }
 
@@ -472,6 +485,7 @@ fun CameraScreen(
                             cameraController.capturePhoto(
                                 scope = coroutineScope,
                                 params = activeGradeParams,
+                                steadyShutter = uiState.steadyShutter,
                                 onSaved = { uri -> viewModel.onPhotoSaved(uri, photoSavedMsg) },
                                 onError = viewModel::onPhotoCaptureError
                             )
@@ -497,7 +511,7 @@ fun CameraScreen(
                     softTick()
                     viewModel.toggleLensFacing()
                 },
-                onOpenEditor = { onOpenEditor(uiState.lastCapturedPhotoUri) }
+                onOpenGallery = onOpenGallery
             )
         }
     }
@@ -512,8 +526,10 @@ fun CameraScreen(
             onSelectPhoneMode = viewModel::selectPhoneMode,
             onSelectGrid = viewModel::setGridGuide,
             onSelectFps = viewModel::selectFps,
-            onToggleVideoStab = viewModel::setVideoStabilization,
-            onTogglePreviewStab = viewModel::setPreviewStabilization,
+            onSelectVideoQuality = viewModel::selectVideoQuality,
+            onSelectStabilizer = viewModel::selectStabilizerMode,
+            onToggleStabilizerFlip = viewModel::setStabilizerFlip,
+            onToggleSteadyShutter = viewModel::setSteadyShutter,
             onToggleRecordAudio = viewModel::setRecordAudioEnabled,
             onRequestAudioPermission = {
                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -543,7 +559,7 @@ private fun CameraBottomDeck(
     onToggleFilters: () -> Unit,
     onShutterClick: () -> Unit,
     onSwitchCamera: () -> Unit,
-    onOpenEditor: () -> Unit
+    onOpenGallery: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -618,15 +634,15 @@ private fun CameraBottomDeck(
                     .clip(RoundedCornerShape(16.dp))
                     .background(AnodizedSurface)
                     .border(1.dp, HairlineTitanium, RoundedCornerShape(16.dp))
-                    .clickable(enabled = !state.isRecordingVideo, onClick = onOpenEditor)
-                    .testTag("open_editor_button"),
+                    .clickable(enabled = !state.isRecordingVideo, onClick = onOpenGallery)
+                    .testTag("open_gallery_button"),
                 contentAlignment = Alignment.Center
             ) {
-                if (state.lastCapturedPhotoUri != null) {
-                    AsyncImage(
-                        model = state.lastCapturedPhotoUri,
-                        contentDescription = stringResource(R.string.action_open_editor),
-                        contentScale = ContentScale.Crop,
+                if (state.latestMediaUri != null) {
+                    MediaThumb(
+                        uri = state.latestMediaUri,
+                        isVideo = state.latestMediaIsVideo,
+                        contentDescription = stringResource(R.string.action_open_gallery),
                         modifier = Modifier.fillMaxSize()
                     )
                     Box(
@@ -639,16 +655,18 @@ private fun CameraBottomDeck(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            painter = painterResource(FaIcon.WandMagicSparkles),
+                            painter = painterResource(
+                                if (state.latestMediaIsVideo) FaIcon.Play else FaIcon.Images
+                            ),
                             contentDescription = null,
                             tint = OpticalWhite,
-                            modifier = Modifier.size(12.dp)
+                            modifier = Modifier.size(11.dp)
                         )
                     }
                 } else {
                     Icon(
-                        painter = painterResource(FaIcon.WandMagicSparkles),
-                        contentDescription = stringResource(R.string.action_open_editor),
+                        painter = painterResource(FaIcon.Images),
+                        contentDescription = stringResource(R.string.action_open_gallery),
                         tint = SilverEngraving,
                         modifier = Modifier.size(24.dp)
                     )

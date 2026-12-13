@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -78,6 +79,7 @@ import com.example.R
 import com.example.model.BuiltInPresets
 import com.example.model.FilterPreset
 import com.example.ui.camera.PresetFilmChip
+import com.example.ui.components.rememberPresetThumbnails
 import com.example.ui.camera.drawCornerBrackets
 import com.example.ui.components.NimzzSlider
 import com.example.ui.theme.AnodizedSurface
@@ -628,6 +630,39 @@ private fun EditorControlConsole(
                 )
             }
 
+            val thumbnails = rememberPresetThumbnails(
+                source = state.originalPreview,
+                sourceKey = "editor:${state.sourceUri}",
+                presets = presets
+            )
+            val categories = remember(presets) { presets.map { it.category }.distinct() }
+            var categoryFilter by remember { mutableStateOf<String?>(null) }
+            val visiblePresets = remember(presets, categoryFilter) {
+                categoryFilter?.let { c -> presets.filter { it.category == c } } ?: presets
+            }
+
+            if (categories.size > 1) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item(key = "all") {
+                        CategoryChip(
+                            label = stringResource(R.string.preset_filter_all),
+                            selected = categoryFilter == null,
+                            onClick = { categoryFilter = null }
+                        )
+                    }
+                    items(categories, key = { it }) { category ->
+                        CategoryChip(
+                            label = category,
+                            selected = categoryFilter == category,
+                            onClick = { categoryFilter = category }
+                        )
+                    }
+                }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -635,20 +670,43 @@ private fun EditorControlConsole(
             ) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(0.dp)
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    modifier = Modifier.testTag("editor_preset_list")
                 ) {
-                    itemsIndexed(presets, key = { _, preset -> preset.id }) { index, preset ->
+                    items(visiblePresets, key = { it.id }) { preset ->
                         PresetFilmChip(
                             preset = preset,
                             selected = preset.id == state.selectedPresetId,
                             onClick = { onSelectPreset(preset.id) },
-                            frameIndex = index + 1
+                            frameIndex = presets.indexOf(preset) + 1,
+                            thumbnail = thumbnails[preset.id],
+                            frameWidth = 104.dp,
+                            windowHeight = 96.dp
                         )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun CategoryChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (selected) ObsidianBlack else SilverEngraving,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (selected) OpticalWhite else AnodizedSurface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    )
 }
 
 @Composable
@@ -739,119 +797,102 @@ private fun BeforeAfterPhotoCanvas(
 ) {
     val origImage = remember(original) { original.asImageBitmap() }
     val editImage = remember(edited) { edited.asImageBitmap() }
-    var canvasWidthPx by remember { mutableStateOf(1f) }
+    var photoWidthPx by remember { mutableStateOf(1f) }
+    val photoShape = RoundedCornerShape(14.dp)
+    val aspect = original.width.toFloat() / original.height.toFloat().coerceAtLeast(1f)
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(12.dp)
-            .onSizeChanged { canvasWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-            .pointerInput(splitCompareEnabled, canvasWidthPx) {
-                if (splitCompareEnabled) {
-                    detectHorizontalDragGestures { change, dragAmount ->
-                        change.consume()
-                        onSplitDelta(dragAmount / canvasWidthPx)
-                    }
-                } else {
-                    detectTapGestures(
-                        onPress = {
-                            onHoldingCompareChange(true)
-                            tryAwaitRelease()
-                            onHoldingCompareChange(false)
-                        }
-                    )
-                }
-            }
-            .testTag("editor_photo_canvas"),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        if (splitCompareEnabled) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val imgW = origImage.width.toFloat()
-                val imgH = origImage.height.toFloat()
-                val scale = min(size.width / imgW, size.height / imgH)
-                val drawW = (imgW * scale).roundToInt()
-                val drawH = (imgH * scale).roundToInt()
-                val offsetX = ((size.width - drawW) / 2f).roundToInt()
-                val offsetY = ((size.height - drawH) / 2f).roundToInt()
-                val dstOffset = IntOffset(offsetX, offsetY)
-                val dstSize = IntSize(drawW, drawH)
+        val fitsByWidth = maxWidth.value / maxHeight.value.coerceAtLeast(1f) < aspect
+        val photoWidth = if (fitsByWidth) maxWidth else maxHeight * aspect
+        val photoHeight = if (fitsByWidth) maxWidth / aspect else maxHeight
 
-                val dividerX = size.width * splitRatio
-                clipRect(left = 0f, top = 0f, right = dividerX, bottom = size.height) {
-                    drawImage(
-                        image = origImage,
-                        dstOffset = dstOffset,
-                        dstSize = dstSize
-                    )
+        Box(
+            modifier = Modifier
+                .size(photoWidth, photoHeight)
+                .clip(photoShape)
+                .border(0.75.dp, HairlineTitanium, photoShape)
+                .onSizeChanged { photoWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .pointerInput(splitCompareEnabled, photoWidthPx) {
+                    if (splitCompareEnabled) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            change.consume()
+                            onSplitDelta(dragAmount / photoWidthPx)
+                        }
+                    } else {
+                        detectTapGestures(
+                            onPress = {
+                                onHoldingCompareChange(true)
+                                tryAwaitRelease()
+                                onHoldingCompareChange(false)
+                            }
+                        )
+                    }
                 }
-                clipRect(left = dividerX, top = 0f, right = size.width, bottom = size.height) {
-                    drawImage(
-                        image = editImage,
-                        dstOffset = dstOffset,
-                        dstSize = dstSize
+                .testTag("editor_photo_canvas")
+        ) {
+            if (splitCompareEnabled) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val dst = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                    val dividerX = size.width * splitRatio
+                    clipRect(left = 0f, top = 0f, right = dividerX, bottom = size.height) {
+                        drawImage(image = origImage, dstSize = dst)
+                    }
+                    clipRect(left = dividerX, top = 0f, right = size.width, bottom = size.height) {
+                        drawImage(image = editImage, dstSize = dst)
+                    }
+                    drawLine(
+                        color = Color.Black.copy(alpha = 0.55f),
+                        start = Offset(dividerX, 0f),
+                        end = Offset(dividerX, size.height),
+                        strokeWidth = 3.dp.toPx()
                     )
+                    drawLine(
+                        color = OpticalWhite,
+                        start = Offset(dividerX, 0f),
+                        end = Offset(dividerX, size.height),
+                        strokeWidth = 1.25.dp.toPx()
+                    )
+                    val handleCenter = Offset(dividerX, size.height / 2f)
+                    drawCircle(ObsidianBlack, radius = 15.dp.toPx(), center = handleCenter)
+                    drawCircle(OpticalWhite, radius = 13.dp.toPx(), center = handleCenter)
+                    drawCircle(ObsidianBlack, radius = 4.dp.toPx(), center = handleCenter)
                 }
-                drawLine(
-                    color = Color.Black.copy(alpha = 0.55f),
-                    start = Offset(dividerX, offsetY.toFloat()),
-                    end = Offset(dividerX, (offsetY + drawH).toFloat()),
-                    strokeWidth = 3.dp.toPx()
-                )
-                drawLine(
-                    color = OpticalWhite,
-                    start = Offset(dividerX, offsetY.toFloat()),
-                    end = Offset(dividerX, (offsetY + drawH).toFloat()),
-                    strokeWidth = 1.25.dp.toPx()
-                )
-                val handleY = size.height / 2f
-                drawCircle(
-                    color = ObsidianBlack,
-                    radius = 15.dp.toPx(),
-                    center = Offset(dividerX, handleY)
-                )
-                drawCircle(
-                    color = OpticalWhite,
-                    radius = 13.dp.toPx(),
-                    center = Offset(dividerX, handleY)
-                )
-                drawCircle(
-                    color = ObsidianBlack,
-                    radius = 4.dp.toPx(),
-                    center = Offset(dividerX, handleY)
-                )
-            }
-            ComparePillBadge(
-                text = stringResource(R.string.editor_before),
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(12.dp)
-            )
-            ComparePillBadge(
-                text = stringResource(R.string.editor_after),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(12.dp)
-            )
-        } else {
-            Image(
-                bitmap = if (isHoldingCompare) origImage else editImage,
-                contentDescription = if (isHoldingCompare) {
-                    stringResource(R.string.editor_before)
-                } else {
-                    stringResource(R.string.editor_after)
-                },
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
-
-            if (isHoldingCompare) {
                 ComparePillBadge(
                     text = stringResource(R.string.editor_before),
                     modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp)
+                        .align(Alignment.BottomStart)
+                        .padding(10.dp)
                 )
+                ComparePillBadge(
+                    text = stringResource(R.string.editor_after),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp)
+                )
+            } else {
+                Image(
+                    bitmap = if (isHoldingCompare) origImage else editImage,
+                    contentDescription = if (isHoldingCompare) {
+                        stringResource(R.string.editor_before)
+                    } else {
+                        stringResource(R.string.editor_after)
+                    },
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (isHoldingCompare) {
+                    ComparePillBadge(
+                        text = stringResource(R.string.editor_before),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(10.dp)
+                    )
+                }
             }
         }
     }

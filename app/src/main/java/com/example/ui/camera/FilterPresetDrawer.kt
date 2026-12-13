@@ -2,6 +2,8 @@ package com.example.ui.camera
 
 import com.example.ui.theme.FaIcon
 import androidx.compose.ui.res.painterResource
+import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +48,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import com.example.ui.components.rememberLatestThumbSource
+import com.example.ui.components.rememberPresetThumbnails
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -73,7 +81,7 @@ import com.example.ui.theme.TelemetryAmber
 import kotlin.math.roundToInt
 
 private val DrawerShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-private val FrameWidth = 80.dp
+private val FrameWidth = 88.dp
 private val WindowShape = RoundedCornerShape(3.dp)
 
 @Composable
@@ -85,8 +93,16 @@ fun FilterPresetDrawer(
     onIntensityChange: (Float) -> Unit,
     onOpenCreatePreset: () -> Unit,
     onDeleteCustomPreset: (Long, String) -> Unit,
+    latestMediaUri: Uri? = null,
+    latestMediaIsVideo: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val thumbSource = rememberLatestThumbSource(latestMediaUri, latestMediaIsVideo)
+    val thumbnails = rememberPresetThumbnails(
+        source = thumbSource?.bitmap,
+        sourceKey = thumbSource?.key ?: "none",
+        presets = presets
+    )
     val activePreset = presets.firstOrNull { it.id == activePresetId } ?: BuiltInPresets.list.first()
     val showIntensity = activePreset.id != BuiltInPresets.ORIGINAL_ID
 
@@ -176,7 +192,8 @@ fun FilterPresetDrawer(
                         preset = preset,
                         selected = preset.id == activePresetId,
                         onClick = { onSelectPreset(preset.id) },
-                        frameIndex = index + 1
+                        frameIndex = index + 1,
+                        thumbnail = thumbnails[preset.id]
                     )
                 }
 
@@ -203,7 +220,7 @@ private fun BlankFrame(onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(72.dp)
                 .drawBehind {
                     drawRoundRect(
                         color = TelemetryAmber.copy(alpha = 0.7f),
@@ -243,15 +260,18 @@ fun PresetFilmChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    frameIndex: Int? = null
+    frameIndex: Int? = null,
+    thumbnail: ImageBitmap? = null,
+    frameWidth: Dp = FrameWidth,
+    windowHeight: Dp = 72.dp
 ) {
-    val dimAlpha = if (selected) 1f else 0.68f
-    val primaryColor = Color(preset.swatchPrimaryHex).copy(alpha = dimAlpha)
-    val accentColor = Color(preset.swatchAccentHex).copy(alpha = dimAlpha)
+    val dimAlpha = if (selected) 1f else 0.78f
+    val primaryColor = Color(preset.swatchPrimaryHex)
+    val accentColor = Color(preset.swatchAccentHex)
 
     Column(
         modifier = modifier
-            .width(FrameWidth)
+            .width(frameWidth)
             .background(FilmBase)
             .filmPerforations()
             .clickable(onClick = onClick)
@@ -262,23 +282,27 @@ fun PresetFilmChip(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(windowHeight)
                 .clip(WindowShape)
                 .background(Brush.linearGradient(colors = listOf(primaryColor, accentColor)))
                 .then(
                     if (selected) {
-                        Modifier.border(2.dp, OpticalWhite, WindowShape)
+                        Modifier.border(2.dp, TelemetryAmber, WindowShape)
                     } else {
                         Modifier
                     }
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = preset.shortCode,
-                style = MaterialTheme.typography.labelLarge,
-                color = OpticalWhite
-            )
+            if (thumbnail != null) {
+                Image(
+                    bitmap = thumbnail,
+                    contentDescription = preset.name,
+                    contentScale = ContentScale.Crop,
+                    alpha = dimAlpha,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             if (preset.isCustom) {
                 Box(
                     modifier = Modifier

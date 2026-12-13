@@ -42,6 +42,8 @@ import com.example.model.FpsOption
 import com.example.model.GridGuide
 import com.example.model.PhoneMode
 import com.example.model.ResolutionOption
+import com.example.model.StabilizerMode
+import com.example.model.VideoQualityOption
 import com.example.model.formatEvValue
 import com.example.ui.components.NimzzSlider
 import com.example.ui.components.rememberSoftTick
@@ -319,8 +321,10 @@ fun CameraSettingsSheet(
     onSelectPhoneMode: (PhoneMode?) -> Unit,
     onSelectGrid: (GridGuide) -> Unit,
     onSelectFps: (FpsOption) -> Unit,
-    onToggleVideoStab: (Boolean) -> Unit,
-    onTogglePreviewStab: (Boolean) -> Unit,
+    onSelectVideoQuality: (VideoQualityOption) -> Unit,
+    onSelectStabilizer: (StabilizerMode) -> Unit,
+    onToggleStabilizerFlip: (Boolean) -> Unit,
+    onToggleSteadyShutter: (Boolean) -> Unit,
     onToggleRecordAudio: (Boolean) -> Unit,
     onRequestAudioPermission: () -> Unit
 ) {
@@ -523,7 +527,7 @@ fun CameraSettingsSheet(
             ) {
                 SettingsSectionHeader(stringResource(R.string.settings_video_fps))
                 Text(
-                    text = stringResource(R.string.settings_target_quality, caps.videoQualityLabel),
+                    text = stringResource(R.string.settings_target_quality, state.selectedVideoQuality?.label ?: caps.videoQualityLabel),
                     style = MaterialTheme.typography.labelMedium,
                     color = SilverEngraving
                 )
@@ -547,31 +551,112 @@ fun CameraSettingsSheet(
 
             HorizontalDivider(color = HairlineTitanium.copy(alpha = 0.7f))
 
+            if (caps.supportedVideoQualities.isNotEmpty()) {
+                SettingsSectionHeader(stringResource(R.string.settings_video_resolution))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    caps.supportedVideoQualities.forEach { quality ->
+                        SelectableSpecChip(
+                            title = quality.label,
+                            subtitle = "${quality.width}×${quality.height}",
+                            selected = state.selectedVideoQuality?.key == quality.key,
+                            onClick = { onSelectVideoQuality(quality) },
+                            modifier = Modifier.testTag("video_quality_chip_${quality.key}")
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.settings_video_quality_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MutedTitanium
+                )
+
+                HorizontalDivider(color = HairlineTitanium.copy(alpha = 0.7f))
+            }
+
             SettingsSectionHeader(stringResource(R.string.settings_stabilization))
+            val hardwareStab = caps.supportsVideoStabilization || caps.supportsPreviewStabilization
+            val shownStabilizer = when {
+                state.stabilizerMode == StabilizerMode.GYRO && !caps.supportsGyroStabilizer ->
+                    StabilizerMode.OFF
+                state.stabilizerMode == StabilizerMode.STANDARD && !hardwareStab ->
+                    StabilizerMode.OFF
+                else -> state.stabilizerMode
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SelectableSpecChip(
+                    title = stringResource(R.string.stabilizer_off),
+                    subtitle = null,
+                    selected = shownStabilizer == StabilizerMode.OFF,
+                    onClick = { onSelectStabilizer(StabilizerMode.OFF) },
+                    modifier = Modifier.testTag("stabilizer_chip_off")
+                )
+                if (hardwareStab) {
+                    SelectableSpecChip(
+                        title = stringResource(R.string.stabilizer_standard),
+                        subtitle = null,
+                        selected = shownStabilizer == StabilizerMode.STANDARD,
+                        onClick = { onSelectStabilizer(StabilizerMode.STANDARD) },
+                        modifier = Modifier.testTag("stabilizer_chip_standard")
+                    )
+                }
+                if (caps.supportsGyroStabilizer) {
+                    SelectableSpecChip(
+                        title = stringResource(R.string.stabilizer_gyro),
+                        subtitle = null,
+                        selected = shownStabilizer == StabilizerMode.GYRO,
+                        onClick = { onSelectStabilizer(StabilizerMode.GYRO) },
+                        modifier = Modifier.testTag("stabilizer_chip_gyro")
+                    )
+                }
+            }
+            Text(
+                text = when {
+                    !hardwareStab && !caps.supportsGyroStabilizer ->
+                        stringResource(R.string.settings_stabilizer_none)
+                    shownStabilizer == StabilizerMode.GYRO ->
+                        stringResource(R.string.settings_stabilizer_hint_gyro)
+                    shownStabilizer == StabilizerMode.STANDARD ->
+                        stringResource(R.string.settings_stabilizer_hint_standard)
+                    else -> stringResource(R.string.settings_stabilizer_hint_off)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MutedTitanium
+            )
+            if (shownStabilizer == StabilizerMode.GYRO) {
+                HardwareToggleRow(
+                    title = stringResource(R.string.settings_stabilizer_flip),
+                    subtitle = stringResource(R.string.settings_stabilizer_flip_hint),
+                    checked = state.stabilizerFlip,
+                    enabled = true,
+                    onCheckedChange = onToggleStabilizerFlip,
+                    testTag = "stabilizer_flip_switch"
+                )
+            }
             HardwareToggleRow(
-                title = stringResource(R.string.settings_video_eis),
-                subtitle = if (caps.supportsVideoStabilization) {
-                    stringResource(R.string.settings_hardware_supported)
+                title = stringResource(R.string.settings_steady_shutter),
+                subtitle = if (caps.hasGyroscope) {
+                    stringResource(R.string.settings_steady_shutter_hint)
                 } else {
                     stringResource(R.string.settings_hardware_unsupported)
                 },
-                checked = caps.supportsVideoStabilization && state.videoStabilizationEnabled,
-                enabled = caps.supportsVideoStabilization,
-                onCheckedChange = onToggleVideoStab,
-                testTag = "video_eis_switch"
+                checked = caps.hasGyroscope && state.steadyShutter,
+                enabled = caps.hasGyroscope,
+                onCheckedChange = onToggleSteadyShutter,
+                testTag = "steady_shutter_switch"
             )
-            HardwareToggleRow(
-                title = stringResource(R.string.settings_preview_eis),
-                subtitle = if (caps.supportsPreviewStabilization) {
-                    stringResource(R.string.settings_hardware_supported)
-                } else {
-                    stringResource(R.string.settings_hardware_unsupported)
-                },
-                checked = caps.supportsPreviewStabilization && state.previewStabilizationEnabled,
-                enabled = caps.supportsPreviewStabilization,
-                onCheckedChange = onTogglePreviewStab,
-                testTag = "preview_eis_switch"
-            )
+
+            HorizontalDivider(color = HairlineTitanium.copy(alpha = 0.7f))
+
             HardwareToggleRow(
                 title = stringResource(R.string.settings_audio_recording),
                 subtitle = if (hasAudioPermission) {
