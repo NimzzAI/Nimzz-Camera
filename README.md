@@ -1,0 +1,390 @@
+<div align="center">
+
+<img src="docs/assets/nimzz_camera_icon.png" alt="Nimzz Camera app icon" width="112" height="112" />
+
+# Nimzz Camera
+
+**Kamera Android native, profil film, dan kamar gelap GPU offline**
+**Native Android camera, film profiles and an offline GPU darkroom**
+
+<p>
+  <img src="https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin" />
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
+  <img src="https://img.shields.io/badge/CameraX-1.5.0-3DDC84?style=flat-square&logo=android&logoColor=white" alt="CameraX" />
+  <img src="https://img.shields.io/badge/OpenGL%20ES-2.0-5586A4?style=flat-square&logo=opengl&logoColor=white" alt="OpenGL ES 2.0" />
+  <img src="https://img.shields.io/badge/Min%20SDK-24-0A0A0C?style=flat-square" alt="Min SDK 24" />
+  <img src="https://img.shields.io/badge/Target%20SDK-36-0A0A0C?style=flat-square" alt="Target SDK 36" />
+  <img src="https://img.shields.io/badge/Icons-Font%20Awesome%20Free-528DD7?style=flat-square&logo=fontawesome&logoColor=white" alt="Font Awesome Free" />
+  <img src="https://img.shields.io/badge/100%25-Offline-E5392F?style=flat-square" alt="100% offline" />
+</p>
+
+<img src="docs/assets/preview-hero.png" alt="Nimzz Camera: permission screen, camera with film rail, and darkroom" width="900" />
+
+<sub>Semua gambar di dokumen ini adalah ilustrasi desain yang dirender dari token desain aplikasi, bukan tangkapan layar dari perangkat. / All images in this document are design illustrations rendered from the app's design tokens, not device screenshots.</sub>
+
+</div>
+
+---
+
+## Daftar isi / Contents
+
+- [Preview](#preview)
+- [Bahasa Indonesia](#bahasa-indonesia)
+- [English](#english)
+- [Megapiksel dan mode bawaan ponsel / Megapixels and phone modes](#megapixel)
+- [Gestur dan cara pakai / Gestures and usage](#usage)
+- [Bahasa desain / Design language](#design)
+- [Arsitektur / Architecture](#architecture)
+- [Struktur proyek / Project structure](#structure)
+- [Izin / Permissions](#permissions)
+- [Build dan instalasi / Build and install](#build)
+- [Signing key otomatis / Automatic signing keys](#keys)
+- [GitHub Actions CI/CD](#ci)
+- [Pemecahan masalah / Troubleshooting](#troubleshooting)
+- [Lisensi dan kredit / License and credits](#credits)
+
+---
+
+<a id="preview"></a>
+## <img src="docs/assets/icons/images.svg" width="22" height="22" align="top" alt="" /> Preview
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/assets/preview-camera.png" alt="Camera screen with film rail open" /><br /><sub><b>Kamera + film rail</b><br />Camera with the film rail</sub></td>
+    <td align="center" width="25%"><img src="docs/assets/preview-video.png" alt="Video recording with progress ring" /><br /><sub><b>Rekam video</b><br />Recording, ring fills over 60 s</sub></td>
+    <td align="center" width="25%"><img src="docs/assets/preview-darkroom.png" alt="Darkroom editor with before and after split" /><br /><sub><b>Kamar gelap</b><br />Darkroom, split compare</sub></td>
+    <td align="center" width="25%"><img src="docs/assets/preview-settings.png" alt="Camera settings sheet" /><br /><sub><b>Pengaturan</b><br />Camera settings</sub></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" width="60%"><img src="docs/assets/preview-level.png" alt="Horizon level, tilted and level" /><br /><sub><b>Level horizon</b>: putih saat miring, hijau saat rata / white when tilted, green when level</sub></td>
+    <td align="center" width="40%"><img src="docs/assets/preview-permission.png" alt="Camera permission screen" width="260" /><br /><sub><b>Izin kamera</b><br />Permission screen</sub></td>
+  </tr>
+</table>
+
+---
+
+<a id="bahasa-indonesia"></a>
+## <img src="docs/assets/icons/language.svg" width="22" height="22" align="top" alt="" /> Bahasa Indonesia
+
+### Ringkasan
+
+**Nimzz Camera** adalah aplikasi kamera foto dan video native Android dengan antarmuka gelap yang netral, supaya warna foto di viewfinder tidak terpengaruh warna antarmuka. Seluruh pipeline kamera, deteksi kemampuan perangkat keras, filter warna GPU real-time, penyimpanan preset, dan editor foto **Darkroom** berjalan **100% offline**. Tidak ada kontrol palsu: setiap fitur dicek dulu ke sensor lewat CameraX `CameraInfo` dan Camera2 `CameraCharacteristics` sebelum muncul di layar.
+
+### Fitur utama
+
+| Modul | Kemampuan |
+| :--- | :--- |
+| **Kamera foto** | Pratinjau real-time, ganti lensa depan/belakang, flash (`Off`, `Auto`, `On`, `Torch`), pinch-to-zoom dan tombol zoom, kompensasi eksposur (EV), fokus manual berbasis diopter bila sensor mendukung, panduan komposisi (sepertiga, rasio emas, garis bidik, diagonal), pilihan resolusi JPEG langsung dari sensor. |
+| **Mode bawaan ponsel** | HDR, Malam, Potret, Haluskan wajah, dan Otomatis lewat CameraX Extensions. Memakai pemrosesan multi-frame milik pembuat ponsel dan hanya muncul bila ponsel membukanya untuk aplikasi pihak ketiga. |
+| **Film rail** | 11 profil film bawaan (Original, Leica Chrome, Sony Natural, Portra 400, Fuji Classic, Vivid Slide, Analog 78, Noir Cinema, M-Mono B&W, Golden Hour, Arctic Slate), slider intensitas 0 sampai 100%, dan preset kustom yang disimpan di Room. Dirender GPU yang sama untuk pratinjau, foto tersimpan, dan Darkroom. |
+| **Video** | Rekaman 1080p dengan timer dan cincin progres, pilihan FPS sesuai sensor, Electronic Video Stabilization dan Preview Stabilization hanya bila perangkat keras mendukung. |
+| **Level horizon** | Garis level dari accelerometer, muncul bersama panduan komposisi apa pun selain Off. Berubah hijau saat ponsel rata (toleransi sekitar 1 derajat). |
+| **Darkroom** | 10 kontrol grading GPU (eksposur, kontras, sorotan, bayangan, suhu, corak, saturasi, ketajaman, butiran film, vinyet), perbandingan sebelum/sesudah (geser atau tekan-tahan), simpan sebagai preset, impor lewat Photo Picker tanpa izin penyimpanan luas, ekspor resolusi penuh ke `Pictures/Nimzz Camera`. |
+| **Dua bahasa** | Bahasa Indonesia dan English, mengikuti sistem atau dipilih langsung di Pengaturan tanpa memuat ulang kamera. |
+
+### Yang baru di desain ini
+
+| Area | Sebelumnya | Sekarang |
+| :--- | :--- | :--- |
+| Warna | Hitam kebiruan, aksen merah dan kuning dipakai dekoratif | Abu netral murni. Warna hanya untuk status: kuning = diubah manual, merah = merekam, hijau = level |
+| Font | Inter satu file (semua weight tampil Regular) dan JetBrains Mono untuk semua label | Fira Sans Regular, Medium, SemiBold yang benar-benar terpisah; JetBrains Mono hanya untuk angka (EV, timer, persen) |
+| Ikon | Material Icons | Font Awesome Free, tanpa emoji |
+| Layar kamera | Pita atas dan bawah solid menutup viewfinder | Gradasi transparan, viewfinder terlihat penuh |
+| Shutter | Cincin statis | Animasi tekan, berubah jadi kotak saat merekam, cincin merah terisi per 60 detik |
+| Mode foto/video | Dua label kecil | Saklar kapsul dengan indikator bergeser, merah saat Video |
+| Preset | Chip kecil | **Film rail**: bingkai film berlubang perforasi dengan nomor frame |
+| Slider | Mengisi dari kiri | Slider bipolar mengisi dari titik nol untuk EV dan semua penyesuaian Darkroom |
+| Umpan balik | Tanpa getar | Haptic halus saat ganti mode, zoom, preset; haptic tegas saat shutter |
+| Label | HURUF BESAR monospace | Sentence case |
+
+---
+
+<a id="english"></a>
+## <img src="docs/assets/icons/language.svg" width="22" height="22" align="top" alt="" /> English
+
+### Overview
+
+**Nimzz Camera** is a native Android photo and video camera with a neutral dark interface, so the interface never tints how you judge the colors in the viewfinder. The whole camera pipeline, hardware capability probing, real-time GPU color grading, preset storage and the **Darkroom** photo editor run **100% offline**. There are no fake controls: every feature is probed through CameraX `CameraInfo` and Camera2 `CameraCharacteristics` before it is shown.
+
+### Key features
+
+- **Photo camera**: live preview, front/rear switch, flash (`Off`, `Auto`, `On`, `Torch`), pinch zoom and zoom stops, hardware EV compensation, diopter-based manual focus where the sensor supports it, composition guides (thirds, golden ratio, crosshair, diagonal) and sensor-reported JPEG resolutions.
+- **Phone modes**: HDR, Night, Portrait, Face retouch and Auto through CameraX Extensions. They use the phone maker's own multi-frame processing and only appear when the phone exposes them to third-party apps.
+- **Film rail**: 11 built-in profiles, 0 to 100% intensity, and custom presets persisted with Room. The same GLSL shader renders the live preview, the saved photo and the Darkroom, so the look is identical everywhere.
+- **Video**: 1080p with a timer and a progress ring, sensor-reported FPS options, and EIS / Preview Stabilization enabled only when the hardware reports support.
+- **Horizon level**: accelerometer-based line shown with any composition guide other than Off. It turns green when the phone is level (about 1 degree tolerance).
+- **Darkroom**: 10 GPU adjustments, before/after by split wipe or press-and-hold, save as preset, zero-permission Photo Picker import, full-resolution export to `Pictures/Nimzz Camera`.
+- **Bilingual**: Bahasa Indonesia and English, following the system language or switched in Settings without reloading the camera.
+
+---
+
+<a id="megapixel"></a>
+## <img src="docs/assets/icons/camera.svg" width="22" height="22" align="top" alt="" /> Megapiksel dan mode bawaan ponsel / Megapixels and phone modes
+
+**Apakah angka megapiksel di aplikasi benar? / Are the megapixel numbers real?**
+
+Angka yang tampil adalah ukuran JPEG yang dilaporkan driver kamera ponsel (lebar kali tinggi), jadi bukan angka karangan. Tetapi ada tiga hal yang perlu diketahui:
+
+| Situasi | Hasilnya |
+| :--- | :--- |
+| Sensor 50, 108, atau 200 MP | Keluaran standar hampir selalu 12 sampai 12,5 MP karena piksel digabung (pixel binning). Pilihan **Max** muncul hanya bila sensor membuka mode resolusi penuh ke aplikasi pihak ketiga (Camera2 ultra high resolution, Android 12 ke atas). Banyak ponsel menyimpannya khusus untuk aplikasi kamera bawaan. |
+| Profil film aktif atau kamera depan | Foto diproses GPU dan disimpan dengan sisi terpanjang maksimal 4096 px, sekitar 12 MP, berapa pun pilihan resolusinya. |
+| Profil **Original** dan kamera belakang | JPEG dari sensor disimpan utuh tanpa diubah, jadi resolusinya persis seperti yang dipilih. |
+
+Mode **Max** lambat dan bisa gagal di sebagian perangkat. Bila gagal, aplikasi otomatis kembali ke sesi kamera standar.
+
+Megapixel values come from the sizes the camera driver reports, so they are real. Sensors of 50, 108 or 200 MP normally output about 12 MP because pixels are binned; **Max** appears only when the phone exposes the sensor's full-resolution mode to third-party apps. A film profile or the front camera limits the saved photo to about 12 MP (4096 px long side). With **Original** on the rear camera, the sensor JPEG is saved untouched.
+
+**Mode bawaan ponsel, mirip GCam? / Phone modes, like GCam?**
+
+Menu **Pengaturan > Mode bawaan ponsel** memakai CameraX Extensions: HDR, Malam, Potret, Haluskan wajah, dan Otomatis. Ini adalah algoritma milik pembuat ponsel (Samsung, Google Pixel, Xiaomi, OnePlus, Oppo, dan lainnya), bukan HDR+ milik Google Camera. Konsekuensinya:
+
+- Mode hanya muncul bila ponsel mengimplementasikan Extensions untuk lensa tersebut. Jika tidak ada, menu menjelaskan bahwa ponsel tidak membukanya.
+- Aplikasi tidak bisa meniru HDR+ atau Night Sight milik Google. Yang bisa dilakukan adalah memanggil pemrosesan yang sudah ada di ponsel.
+- Saat mode aktif, kontrol manual tidak tersedia, stabilisasi pratinjau dimatikan, dan pada Android 12 ke bawah pratinjau film langsung tidak tampil. Profil film tetap diterapkan ke foto yang disimpan.
+- Hanya untuk mode Foto, bukan Video.
+
+The **Settings > Phone modes** section uses CameraX Extensions (HDR, Night, Portrait, Face retouch, Auto). These are the phone maker's own algorithms, not Google's HDR+, and they appear only when the phone implements Extensions for that lens. Manual controls and preview stabilization are off while a mode is active, and photo mode only.
+
+---
+
+<a id="usage"></a>
+## <img src="docs/assets/icons/hand-pointer.svg" width="22" height="22" align="top" alt="" /> Gestur dan cara pakai / Gestures and usage
+
+| Aksi / Action | Cara / How |
+| :--- | :--- |
+| Fokus dan ukur cahaya / Focus and meter | Ketuk viewfinder. Kurung fokus mengunci dengan animasi singkat; kuning bila fokus manual aktif. |
+| Zoom | Cubit viewfinder, atau ketuk `.5x`, `1x`, `2x`, `5x` (hanya yang didukung lensa). |
+| Ganti Foto / Video | Saklar kapsul di tengah dek bawah. |
+| Eksposur dan fokus manual / Manual exposure and focus | Chip **Manual** di kiri dek. Slider EV mengisi dari titik nol; **Reset** mengembalikan ke 0. |
+| Profil film / Film profiles | Chip kode preset di kanan dek (mode Foto). Geser film rail, ketuk frame, atur intensitas. Frame **New** membuat preset kustom. |
+| Panduan dan level / Guides and level | Ikon kotak di bar atas mengganti panduan. Selain Off, level horizon ikut tampil. |
+| Pengaturan / Settings | Ikon slider di bar atas, atau ketuk pil telemetri di tengah. |
+| Buka Darkroom / Open Darkroom | Ketuk thumbnail foto terakhir di kiri bawah. |
+| Bandingkan di Darkroom / Compare | Tombol **Compare** untuk split geser, atau tekan-tahan foto untuk melihat versi asli. |
+
+---
+
+<a id="design"></a>
+## <img src="docs/assets/icons/palette.svg" width="22" height="22" align="top" alt="" /> Bahasa desain / Design language
+
+<img src="docs/assets/preview-design.png" alt="Palette, type and icon specimen" width="900" />
+
+**Prinsip / Principles**
+
+1. **Chrome netral / Neutral chrome.** Antarmuka tidak boleh mengubah persepsi warna foto, jadi permukaan memakai abu netral tanpa rona biru atau cokelat.
+2. **Warna adalah status / Color is state.** Kuning berarti kamu mengubah sesuatu secara manual, merah hanya untuk merekam, hijau hanya untuk level. Tidak ada warna dekoratif.
+3. **Satu momen yang diingat / One memorable moment.** Film rail: preset tampil sebagai bingkai film 35 mm dengan perforasi dan nomor frame. Sisanya dibuat tenang.
+4. **Viewfinder dulu / Viewfinder first.** Kontrol mengambang di atas gradasi transparan, bukan pita solid.
+5. **Zona jempol / Thumb zone.** Shutter, mode, zoom, dan profil ada di bagian bawah. Ukuran sentuh minimal 40 sampai 56 dp.
+
+**Token / Tokens** (`ui/theme/Color.kt`, nama kode dipertahankan agar kode lama tetap valid)
+
+| Nama desain | Token kode | Nilai | Dipakai untuk |
+| :--- | :--- | :--- | :--- |
+| Shutter Black | `ObsidianBlack` | `#000000` | Latar viewfinder, teks di atas tombol terang |
+| Chassis | `MatteChassis` | `#121213` | Sheet, console, drawer |
+| Surface | `AnodizedSurface` | `#1B1B1C` | Chip, ubin, kartu |
+| Elevated | `MachinedElevated` | `#262627` | Tab terpilih |
+| Hairline | `HairlineTitanium` | `#38383A` | Pemisah, track slider |
+| Paper | `OpticalWhite` | `#F2F1EE` | Teks utama, state terpilih |
+| Silver | `SilverEngraving` | `#B9B8B3` | Teks sekunder |
+| Muted | `MutedTitanium` | `#8A8985` | Teks tersier |
+| Amber | `TelemetryAmber` | `#FFB020` | Diubah manual, nilai terbaca |
+| Record | `LeicaCrimson` | `#E5392F` | Hanya merekam dan mode Video |
+| Level | `SignalGreen` | `#5FD38D` | Level horizon rata |
+| Film base | `FilmBase` | `#0B0B0B` | Dasar film rail |
+
+**Tipografi / Typography** (`ui/theme/Type.kt`)
+
+| Peran | Font | Catatan |
+| :--- | :--- | :--- |
+| Antarmuka | Fira Sans Regular, Medium, SemiBold | Tiga file asli di `res/font`, angka tabular lewat `tnum` |
+| Angka terbaca | JetBrains Mono | Hanya untuk EV, timer, persen, nomor frame (`NimzzReadout`) |
+
+**Ikon / Icons**: Font Awesome Free (solid), dikonversi ke vector drawable `ic_fa_*.xml` dan dipanggil lewat `FaIcon` (`ui/theme/FaIcon.kt`). Tidak ada emoji di UI, string, maupun dokumentasi.
+
+**Komponen bersama / Shared components** (`ui/components/NimzzComponents.kt`)
+
+| Komponen | Fungsi |
+| :--- | :--- |
+| `NimzzSlider` | Slider dengan track kustom. `fromZero = true` membuat isian mulai dari titik nol dengan tanda pusat. |
+| `filmPerforations()` | Modifier yang menggambar lubang perforasi di atas dan bawah bingkai film. |
+| `NimzzBrushes` | Gradasi scrim atas dan bawah untuk HUD dan dek. |
+| `rememberSoftTick()` / `rememberFirmClick()` | Haptic halus untuk pilihan, tegas untuk shutter. |
+
+---
+
+<a id="architecture"></a>
+## <img src="docs/assets/icons/sitemap.svg" width="22" height="22" align="top" alt="" /> Arsitektur / Architecture
+
+```text
++-----------------------------------------------------------------------------+
+|                         Jetpack Compose UI (Material 3)                     |
+|   CameraScreen  ViewfinderOverlays  CameraControlPanels  FilterPresetDrawer |
+|   PhotoEditorScreen            ui/components  ui/theme (tokens, FaIcon)     |
++---------------------------+-------------------------------+-----------------+
+                            | StateFlow / events            | CompositionLocal (ID/EN)
++---------------------------v-------------------------------v-----------------+
+|                              MVVM ViewModels                                |
+|              CameraViewModel            PhotoEditorViewModel                |
++--------------+----------------------+------------------------+--------------+
+               |                      |                        |
++--------------v------+  +------------v-----------+  +---------v--------------+
+|   Camera hardware   |  |    OpenGL ES 2.0 GPU   |  |   Offline persistence  |
+| NimzzCameraController|  |    ColorGradeShader    |  |  Room (custom presets) |
+| CameraCapabilityDet. |  | GlCameraSurfaceProc.   |  | DataStore (prefs, lang)|
+| CameraX + Camera2    |  | GpuPhotoRenderer       |  | Scoped MediaStore      |
++---------------------+  +------------------------+  +------------------------+
+```
+
+Pratinjau filter memakai `CameraX SurfaceProcessor` (semua versi Android) dan, di Android 13+, efek AGSL tambahan lewat `AgslPreviewEffect`. / The live preview filter uses a CameraX `SurfaceProcessor` on every supported Android version and an extra AGSL effect on Android 13 and newer.
+
+<a id="structure"></a>
+## <img src="docs/assets/icons/folder-tree.svg" width="22" height="22" align="top" alt="" /> Struktur proyek / Project structure
+
+```text
+.
++-- .github/workflows/
+|   +-- android-ci.yml            debug APK + lint
+|   +-- android-release.yml       signed APK + AAB, GitHub Release on tag
+|   +-- generate-keys.yml         manual key generator (private repos only)
++-- scripts/
+|   +-- setup-keys.sh             one command: keystore + secret values (+ upload with gh)
++-- docs/assets/                  app icon and README illustrations
++-- licenses/                     Fira Sans (OFL) and Font Awesome Free licenses
++-- app/src/main/
+|   +-- java/com/example/
+|   |   +-- MainActivity.kt
+|   |   +-- camera/               CameraCapabilityDetector, NimzzCameraController
+|   |   +-- data/                 DataStore preferences, Room presets
+|   |   +-- filter/               ColorGradeShader, GlCameraSurfaceProcessor, GpuPhotoRenderer, AgslPreviewEffect, MediaStorageHelper
+|   |   +-- model/                CameraModels (capabilities, ColorGradeParams, 11 presets)
+|   |   +-- ui/
+|   |   |   +-- camera/           CameraScreen, ViewfinderOverlays, CameraControlPanels, FilterPresetDrawer
+|   |   |   +-- components/       NimzzSlider, filmPerforations, brushes, haptics
+|   |   |   +-- editor/           PhotoEditorScreen
+|   |   |   +-- theme/            Color, Type, Theme, FaIcon
+|   |   +-- viewmodel/            CameraViewModel, PhotoEditorViewModel
+|   +-- res/
+|       +-- drawable/             ic_fa_*.xml (Font Awesome vectors)
+|       +-- font/                 fira_sans_{regular,medium,semibold}.ttf, jetbrains_mono.ttf
+|       +-- values/ values-in/    strings EN / ID
++-- keys/                         generated, git-ignored
+```
+
+---
+
+<a id="permissions"></a>
+## <img src="docs/assets/icons/shield-halved.svg" width="22" height="22" align="top" alt="" /> Izin / Permissions
+
+| Izin / Permission | Tujuan / Purpose | Cakupan / Scope |
+| :--- | :--- | :--- |
+| `CAMERA` | Pratinjau, foto, video | Diminta saat dibutuhkan / runtime |
+| `RECORD_AUDIO` | Audio video (opsional) | Runtime. Video tetap jalan tanpa suara bila ditolak |
+| `WRITE_EXTERNAL_STORAGE` | Simpan media di Android lama | Hanya `maxSdkVersion="28"`. Android 10+ memakai Scoped MediaStore tanpa izin |
+| Photo Picker | Impor foto ke Darkroom | Tanpa izin penyimpanan (`PickVisualMedia`) |
+| Accelerometer | Level horizon | Tidak butuh izin runtime |
+
+Tidak ada izin internet dan tidak ada pelacakan. / There is no internet permission and no tracking.
+
+---
+
+<a id="build"></a>
+## <img src="docs/assets/icons/screwdriver-wrench.svg" width="22" height="22" align="top" alt="" /> Build dan instalasi / Build and install
+
+**Prasyarat / Prerequisites**
+
+- Android Studio (versi terbaru yang mendukung AGP 9) atau JDK 17 atau lebih baru (21 dipakai di CI)
+- Android SDK 36, perangkat atau emulator Android 7.0 (API 24) ke atas
+- Perangkat fisik sangat disarankan: emulator tidak punya sensor kamera, fokus manual, atau stabilisasi yang asli.
+
+```bash
+./gradlew :app:assembleDebug        # debug APK  -> app/build/outputs/apk/debug/
+./gradlew :app:lintDebug            # Android Lint
+./gradlew :app:assembleRelease      # release APK (butuh signing key, lihat bagian berikut)
+./gradlew :app:bundleRelease        # release AAB
+```
+
+`applicationId`: `com.aistudio.nimzzcamera.v8k2rq`. Debug build memakai `debug.keystore` di root proyek; `scripts/setup-keys.sh` membuatnya otomatis, dan workflow CI membuatnya sendiri bila belum ada.
+
+---
+
+<a id="keys"></a>
+## <img src="docs/assets/icons/key.svg" width="22" height="22" align="top" alt="" /> Signing key otomatis / Automatic signing keys
+
+Release APK/AAB harus ditandatangani. Kamu **tidak perlu mengisi apa pun manual**. Pilih salah satu cara:
+
+| Cara | Langkah | Hasil |
+| :--- | :--- | :--- |
+| **A. Satu perintah (disarankan)** | `bash scripts/setup-keys.sh` | Membuat `keys/my-upload-key.jks` dengan password acak, file `keys/github-secrets.txt`, dan jika GitHub CLI (`gh`) sudah login, **langsung mengunggah ketiga secret** ke repositori. |
+| **B. Dari GitHub, tanpa komputer** | Tab **Actions**, pilih **Generate Signing Keys**, **Run workflow**, lalu unduh artifact `nimzz-camera-signing-keys` | Berisi keystore dan nilai secret. Hanya jalan di repositori **private** (artifact repositori publik bisa diunduh siapa saja) dan artifact dihapus setelah 1 hari. |
+| **C. Nol setup (default)** | Cukup push ke `main` tanpa mengisi secret apa pun | Workflow membuat key otomatis, menyimpannya di cache Actions, membangun APK dan AAB bertanda tangan, lalu membuat tag `v1.0.N` dan GitHub Release sendiri. Key di cache bisa hilang bila repositori tidak ada aktivitas lebih dari 7 hari, jadi untuk rilis jangka panjang pakai cara A atau B. |
+
+Tiga secret yang dipakai release workflow / The three secrets the release workflow uses:
+
+| Secret | Isi / Value |
+| :--- | :--- |
+| `RELEASE_KEYSTORE_BASE64` | Isi `keys/my-upload-key.jks.base64` (alias key selalu `upload`) |
+| `STORE_PASSWORD` | Password keystore (dibuat acak) |
+| `KEY_PASSWORD` | Password key. Sama dengan `STORE_PASSWORD` karena format PKCS12 mewajibkannya |
+
+Urutan yang dipakai workflow: secret repositori lebih dulu; jika kosong, key hasil generate di cache; jika belum ada, buat baru dan tampilkan peringatan di ringkasan build.
+
+**Penting / Important**
+
+- **Cadangkan folder `keys/`** di tempat aman (password manager atau penyimpanan terenkripsi). Aplikasi hanya bisa diperbarui di atas instalasi lama bila ditandatangani dengan key yang sama. Key hasil cara C bisa berganti, jadi jangan dipakai untuk rilis sungguhan.
+- `keys/`, `.autokeys/`, `*.jks`, dan `*.keystore` sudah ada di `.gitignore`. Jangan pernah commit key.
+- Build release lokal: `set -a; source keys/keystore.env; set +a; KEYSTORE_PATH=$PWD/keys/my-upload-key.jks ./gradlew :app:assembleRelease`
+- Aplikasi ini offline sehingga tidak memakai API key apa pun. `.env.example` hanya contoh bawaan template dan tidak dipakai.
+
+---
+
+<a id="ci"></a>
+## <img src="docs/assets/icons/rocket.svg" width="22" height="22" align="top" alt="" /> GitHub Actions CI/CD
+
+| Workflow | Pemicu / Trigger | Hasil / Output |
+| :--- | :--- | :--- |
+| `android-ci.yml` | Push atau PR ke `main`/`master`, atau manual | Debug APK `nimzz-camera-debug-apk` dan laporan lint |
+| `android-release.yml` | Push ke `main`/`master` (selain perubahan dokumen), tag `v*`, atau manual | APK + AAB bertanda tangan, tag `v1.0.N` dan GitHub Release dibuat otomatis, ringkasan build menyebut sumber key |
+| `generate-keys.yml` | Manual (repositori private) | Keystore dan nilai secret sebagai artifact 1 hari |
+
+Rilis berjalan otomatis setiap push ke `main`. Untuk memberi nomor versi sendiri / To pick your own version number:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+---
+
+<a id="troubleshooting"></a>
+## <img src="docs/assets/icons/triangle-exclamation.svg" width="22" height="22" align="top" alt="" /> Pemecahan masalah / Troubleshooting
+
+| Gejala / Symptom | Penyebab dan solusi / Cause and fix |
+| :--- | :--- |
+| `assembleRelease` gagal: keystore tidak ditemukan | Release lokal butuh `my-upload-key.jks` di root atau variabel `KEYSTORE_PATH`. Jalankan `bash scripts/setup-keys.sh` lalu pakai perintah build lokal di atas. |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | APK yang terpasang ditandatangani key lain (misalnya key otomatis cara C atau debug). Hapus instalasi lama atau selalu pakai satu key permanen. |
+| Release workflow memberi peringatan kuning soal key otomatis | Belum ada secret. Jalankan `scripts/setup-keys.sh` sekali. |
+| Fokus manual, EIS, atau zoom `.5x` tidak muncul | Memang disembunyikan karena sensor perangkat tidak melaporkannya. Lihat tabel Sensor capability di Pengaturan. |
+| Menu Mode bawaan ponsel kosong atau tidak ada pilihan Max | Ponsel tidak membukanya untuk aplikasi pihak ketiga. Ini batas perangkat, bukan galat aplikasi. Lihat bagian Megapiksel di atas. |
+| Level horizon tidak tampil | Pilih panduan komposisi selain Off, dan pastikan ponsel punya accelerometer. Level disembunyikan saat ponsel datar menghadap atas atau bawah. |
+| Teks tidak berganti bahasa | Pilih bahasa di Pengaturan, bukan hanya bahasa sistem, atau pilih **System** untuk mengikuti sistem. |
+| Emulator: layar kamera hitam | Gunakan perangkat fisik atau emulator dengan kamera virtual (`Webcam0`/`VirtualScene`). |
+
+---
+
+<a id="credits"></a>
+## <img src="docs/assets/icons/scale-balanced.svg" width="22" height="22" align="top" alt="" /> Lisensi dan kredit / License and credits
+
+- **Fira Sans** (Regular, Medium, SemiBold; subset Latin): SIL Open Font License 1.1, lihat [`licenses/FiraSans-OFL.txt`](licenses/FiraSans-OFL.txt).
+- **JetBrains Mono**: SIL Open Font License 1.1.
+- **Font Awesome Free 7** (ikon solid): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), (c) Fonticons, Inc., lihat [`licenses/FontAwesome-Free-LICENSE.txt`](licenses/FontAwesome-Free-LICENSE.txt). Ikon diubah formatnya menjadi Android vector drawable dan SVG berwarna untuk README.
+- Ilustrasi di `docs/assets/preview-*.png` dibuat dari token desain aplikasi dengan pemandangan abstrak buatan sendiri; bukan foto dan bukan tangkapan layar perangkat.
+
+<div align="center">
+  <sub>Dibuat dengan presisi optik / Built with optical precision. <strong>Nimzz Camera</strong></sub>
+</div>

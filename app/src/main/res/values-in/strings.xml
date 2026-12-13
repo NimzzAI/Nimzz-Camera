@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nimzz Camera</string>
+
+    <!-- Izin -->
+    <string name="permission_camera_title">Izinkan akses kamera</string>
+    <string name="permission_camera_rationale">Nimzz Camera memerlukan akses kamera perangkat untuk menampilkan pratinjau langsung serta mengambil foto dan merekam video.</string>
+    <string name="permission_camera_grant">Izinkan kamera</string>
+    <string name="permission_open_settings">Buka pengaturan aplikasi</string>
+    <string name="permission_audio_rationale">Akses mikrofon mengaktifkan rekaman audio saat merekam video.</string>
+    <string name="permission_audio_grant">Aktifkan Mikrofon</string>
+
+    <!-- Mode & Aksi Kamera -->
+    <string name="mode_photo">Foto</string>
+    <string name="mode_video">Video</string>
+    <string name="action_capture_photo">Ambil foto</string>
+    <string name="action_start_recording">Mulai rekam video</string>
+    <string name="action_stop_recording">Hentikan rekaman video</string>
+    <string name="action_switch_camera">Ganti kamera depan dan belakang</string>
+    <string name="action_open_editor">Buka editor foto</string>
+    <string name="action_pick_photo">Impor foto dari galeri</string>
+    <string name="action_toggle_flash">Ubah mode lampu kilat</string>
+    <string name="action_camera_settings">Pengaturan kamera</string>
+    <string name="action_toggle_filters">Profil warna dan preset</string>
+    <string name="action_toggle_manual">Eksposur dan fokus manual</string>
+    <string name="action_toggle_grid">Panduan komposisi</string>
+    <string name="action_back">Kembali</string>
+    <string name="action_close">Tutup</string>
+
+    <!-- Lampu Kilat -->
+    <string name="flash_off">Mati</string>
+    <string name="flash_auto">Otomatis</string>
+    <string name="flash_on">Nyala</string>
+    <string name="flash_torch">Senter</string>
+
+    <!-- Panduan Komposisi -->
+    <string name="grid_off">Mati</string>
+    <string name="grid_thirds">Sepertiga 3×3</string>
+    <string name="grid_golden">Rasio Emas Φ</string>
+    <string name="grid_crosshair">Garis Bidik</string>
+    <string name="grid_diagonal">Diagonal</string>
+
+    <!-- Kontrol Manual -->
+    <string name="label_ev">Eksposur</string>
+    <string name="label_focus">MF</string>
+    <string name="label_focus_title">Fokus</string>
+    <string name="label_af">AF</string>
+    <string name="label_af_auto">Otomatis</string>
+    <string name="label_af_only">Hanya otomatis (sensor)</string>
+    <string name="label_infinity">∞ Tak terhingga</string>
+    <string name="label_macro">Makro</string>
+    <string name="label_unsupported">Tidak didukung</string>
+    <string name="label_reset">Atur ulang</string>
+    <string name="label_pro">PRO</string>
+    <string name="label_new">Baru</string>
+
+    <!-- Pengaturan Kamera -->
+    <string name="settings_title">Pengaturan kamera</string>
+    <string name="settings_language">Bahasa / Language</string>
+    <string name="lang_system">Sistem</string>
+    <string name="lang_indonesian">Indonesia</string>
+    <string name="lang_english">English</string>
+    <string name="settings_photo_resolution">Resolusi foto</string>
+    <string name="settings_phone_mode">Mode bawaan ponsel</string>
+    <string name="settings_phone_mode_none">Ponsel ini tidak membuka mode kamera bawaan untuk aplikasi pihak ketiga. Hanya aplikasi kamera bawaan ponsel yang bisa memakainya.</string>
+    <string name="settings_phone_mode_hint">Memakai pemrosesan multi-frame dari pembuat ponsel, seperti HDR dan malam. Saat mode aktif, kontrol manual dan pratinjau film langsung di Android 12 ke bawah tidak tersedia. Profil film tetap diterapkan ke foto yang disimpan.</string>
+    <string name="settings_resolution_hint">Kebanyakan ponsel menggabungkan piksel, jadi pilihan standar sekitar 12 MP walau sensornya 50 atau 200 MP. Max butuh mode resolusi penuh sensor dan disembunyikan bila ponsel tidak menyediakannya. Dengan profil film atau kamera depan, foto tersimpan dibatasi sekitar 12 MP; Original menyimpan file utuh.</string>
+    <string name="phone_mode_off">Mati</string>
+    <string name="phone_mode_auto">Otomatis</string>
+    <string name="phone_mode_hdr">HDR</string>
+    <string name="phone_mode_night">Malam</string>
+    <string name="phone_mode_bokeh">Potret</string>
+    <string name="phone_mode_face">Haluskan wajah</string>
+    <string name="label_high_res">Max</string>
+    <string name="settings_composition_grid">Panduan Komposisi</string>
+    <string name="settings_video_quality">Rekaman Video</string>
+    <string name="settings_video_fps">Kecepatan Bingkai (FPS)</string>
+    <string name="settings_stabilization">Stabilisasi</string>
+    <string name="settings_video_eis">Stabilisasi Video Elektronik (EIS)</string>
+    <string name="settings_preview_eis">Stabilisasi Pratinjau</string>
+    <string name="settings_hardware_supported">Didukung perangkat keras</string>
+    <string name="settings_hardware_unsupported">Tidak didukung oleh sensor ini</string>
+    <string name="settings_hardware_profile">Kemampuan sensor</string>
+    <string name="settings_audio_recording">Rekam Audio Video</string>
+    <string name="settings_audio_enabled">Mikrofon aktif untuk perekaman video</string>
+    <string name="settings_audio_tap_grant">Ketuk untuk mengizinkan mikrofon</string>
+
+    <!-- Preset -->
+    <string name="presets_title">Profil warna</string>
+    <string name="preset_create_new">Preset Baru</string>
+    <string name="preset_save_dialog_title">Simpan preset kustom</string>
+    <string name="preset_name_hint">Nama preset (cth. Senja Jakarta)</string>
+    <string name="preset_save">Simpan</string>
+    <string name="preset_cancel">Batal</string>
+    <string name="preset_delete">Hapus preset</string>
+    <string name="preset_monochrome_bw">Hitam Putih Monokrom</string>
+
+    <!-- Editor Foto -->
+    <string name="editor_title">Kamar gelap</string>
+    <string name="editor_empty_title">Pilih foto</string>
+    <string name="editor_empty_subtitle">Ambil foto dengan Nimzz Camera atau impor foto dari galeri untuk pewarnaan offline berbasis GPU.</string>
+    <string name="editor_import_photo">Impor Foto</string>
+    <string name="editor_export">Ekspor</string>
+    <string name="editor_reset">Atur Ulang</string>
+    <string name="editor_compare_split">Bandingkan</string>
+    <string name="editor_before">Sebelum</string>
+    <string name="editor_after">Sesudah</string>
+    <string name="editor_save_preset">Simpan Preset</string>
+    <string name="editor_tab_adjust">Sesuaikan</string>
+    <string name="editor_tab_presets">Profil</string>
+
+    <!-- Penggeser Editor -->
+    <string name="adj_exposure">Eksposur</string>
+    <string name="adj_contrast">Kontras</string>
+    <string name="adj_highlights">Sorotan</string>
+    <string name="adj_shadows">Bayangan</string>
+    <string name="adj_temperature">Suhu</string>
+    <string name="adj_tint">Corak</string>
+    <string name="adj_saturation">Saturasi</string>
+    <string name="adj_sharpness">Ketajaman</string>
+    <string name="adj_grain">Butiran</string>
+    <string name="adj_vignette">Vinyet</string>
+
+    <!-- Pesan Status -->
+    <string name="msg_photo_saved">Tersimpan di Pictures/Nimzz Camera</string>
+    <string name="msg_video_saved">Video tersimpan di Movies/Nimzz Camera</string>
+    <string name="msg_export_saved">Foto hasil edit diekspor ke galeri</string>
+    <string name="msg_preset_saved">Preset kustom berhasil disimpan</string>
+    <string name="msg_preset_deleted">Preset kustom dihapus</string>
+    <string name="msg_no_camera">Sensor kamera tidak terdeteksi pada perangkat ini.</string>
+
+    <string name="label_manual">Manual</string>
+    <string name="settings_level_hint">Panduan selain Mati juga menampilkan level horizon. Garis berubah hijau saat ponsel sudah rata.</string>
+    <string name="settings_target_quality">Target %1$s</string>
+    <string name="settings_spec_zoom">Rentang zoom</string>
+    <string name="settings_spec_manual_focus">Fokus manual</string>
+    <string name="settings_spec_flash">Lampu kilat</string>
+    <string name="value_supported">Didukung</string>
+    <string name="value_unavailable">Tidak tersedia</string>
+    <string name="value_yes">Ya</string>
+    <string name="value_none">Tidak ada</string>
+</resources>

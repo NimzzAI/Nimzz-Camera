@@ -1,0 +1,6 @@
+{
+  "name": "Nimzz Camera",
+  "description": "Minimalist professional Android photography and video camera with CameraX, Camera2 Interop, real-time GPU film filters, custom presets, and a native photo editor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

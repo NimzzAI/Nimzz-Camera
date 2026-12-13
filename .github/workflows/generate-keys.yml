@@ -1,0 +1,46 @@
+name: Generate Signing Keys
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    name: Generate release keystore and secret values
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Refuse to run on a public repository
+        if: ${{ !github.event.repository.private }}
+        run: |
+          echo "This workflow publishes the generated keys as a downloadable artifact."
+          echo "Artifacts of public repositories can be downloaded by anyone, so it only runs on private repositories."
+          echo "Run scripts/setup-keys.sh on your own device instead."
+          exit 1
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Generate keys
+        run: bash scripts/setup-keys.sh --no-gh
+
+      - name: Upload keys (kept for 1 day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: nimzz-camera-signing-keys
+          path: |
+            keys/my-upload-key.jks
+            keys/my-upload-key.jks.base64
+            keys/github-secrets.txt
+            keys/keystore.env
+          if-no-files-found: error
+          retention-days: 1

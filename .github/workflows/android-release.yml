@@ -1,0 +1,124 @@
+name: Android Release — Signed APK & AAB
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'licenses/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nimzz-release
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    name: Build Signed Release (APK & AAB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK & accept licenses
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle with caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decide release version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            NAME="${TAG#v}"
+          else
+            NAME="1.0.${GITHUB_RUN_NUMBER}"
+            TAG="v${NAME}"
+          fi
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${NAME}" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+
+      - name: Restore auto-generated signing key
+        uses: actions/cache/restore@v4
+        with:
+          path: .autokeys
+          key: nimzz-autokey-v1
+
+      - name: Prepare signing key (secrets or auto-generated)
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: bash scripts/setup-keys.sh --ci
+
+      - name: Save auto-generated signing key
+        if: env.SIGNING_SOURCE == 'newly generated key'
+        uses: actions/cache/save@v4
+        with:
+          path: .autokeys
+          key: nimzz-autokey-v1
+
+      - name: Grant execute permission for Gradle wrapper
+        run: chmod +x ./gradlew
+
+      - name: Build Release APK & App Bundle (AAB)
+        run: ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon --stacktrace -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE"
+
+      - name: Write build summary
+        if: always()
+        run: |
+          echo "### Nimzz Camera release" >> "$GITHUB_STEP_SUMMARY"
+          echo "Signed with: ${SIGNING_SOURCE:-not prepared}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${SIGNING_SOURCE:-}" != "repository secrets" ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "This build used an automatically generated key. Run \`bash scripts/setup-keys.sh\` once to create a permanent key and upload the secrets." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nimzz-camera-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Release AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nimzz-camera-release-aab
+          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release (automatic tag)
+        if: github.event_name != 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Nimzz Camera ${{ env.RELEASE_TAG }}
+          generate_release_notes: true
+          files: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
+
+      - name: Clean up keystore file
+        if: always()
+        run: rm -f "${{ github.workspace }}/my-upload-key.jks"

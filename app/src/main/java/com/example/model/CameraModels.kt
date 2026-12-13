@@ -1,0 +1,514 @@
+package com.example.model
+
+import androidx.compose.runtime.Immutable
+import kotlin.math.roundToInt
+
+enum class AppLanguage {
+    SYSTEM,
+    INDONESIAN,
+    ENGLISH
+}
+
+enum class CaptureMode {
+    PHOTO,
+    VIDEO
+}
+
+enum class FlashMode {
+    OFF,
+    AUTO,
+    ON,
+    TORCH
+}
+
+enum class GridGuide(val label: String) {
+    OFF("Off"),
+    RULE_OF_THIRDS("3×3 Thirds"),
+    GOLDEN_RATIO("Golden Φ"),
+    CENTER_CROSS("Crosshair"),
+    DIAGONAL("Diagonal")
+}
+
+enum class PhoneMode {
+    AUTO,
+    HDR,
+    NIGHT,
+    BOKEH,
+    FACE_RETOUCH
+}
+
+@Immutable
+data class ResolutionOption(
+    val width: Int,
+    val height: Int,
+    val isHighRes: Boolean = false
+) {
+    val megapixels: Double
+        get() = (width.toLong() * height.toLong()) / 1_000_000.0
+
+    val label: String
+        get() = if (megapixels >= 1.0) {
+            String.format("%.1f MP  (%d×%d)", megapixels, width, height)
+        } else {
+            "${width}×${height}"
+        }
+
+    val shortLabel: String
+        get() = if (megapixels >= 1.0) {
+            String.format("%.1fMP", megapixels)
+        } else {
+            "${height}p"
+        }
+
+    val key: String
+        get() = if (isHighRes) "${width}x${height}-hr" else "${width}x${height}"
+}
+
+@Immutable
+data class FpsOption(
+    val minFps: Int,
+    val maxFps: Int
+) {
+    val label: String
+        get() = if (minFps == maxFps) "${maxFps} FPS" else "${minFps}–${maxFps} FPS"
+
+    val shortLabel: String
+        get() = "${maxFps}fps"
+}
+
+@Immutable
+data class CameraCapabilities(
+    val hasBackCamera: Boolean = true,
+    val hasFrontCamera: Boolean = false,
+    val hasFlashUnit: Boolean = false,
+    val minZoomRatio: Float = 1f,
+    val maxZoomRatio: Float = 1f,
+    val exposureRangeMin: Int = 0,
+    val exposureRangeMax: Int = 0,
+    val exposureStepEv: Float = 0f,
+    val supportsManualFocus: Boolean = false,
+    val minFocusDistanceDiopters: Float = 0f,
+    val supportsPreviewStabilization: Boolean = false,
+    val supportsVideoStabilization: Boolean = false,
+    val supportsVideoRecording: Boolean = true,
+    val supports1080pVideo: Boolean = true,
+    val videoQualityLabel: String = "1080p",
+    val supportedPhotoResolutions: List<ResolutionOption> = emptyList(),
+    val supportedVideoFpsOptions: List<FpsOption> = listOf(FpsOption(30, 30)),
+    val supportedPhoneModes: List<PhoneMode> = emptyList(),
+    val hardwareLevelLabel: String = "STANDARD"
+) {
+    val defaultPhotoResolution: ResolutionOption?
+        get() = supportedPhotoResolutions.firstOrNull { !it.isHighRes }
+            ?: supportedPhotoResolutions.firstOrNull()
+
+    val supportsExposureCompensation: Boolean
+        get() = exposureRangeMax > exposureRangeMin && exposureStepEv > 0f
+
+    val supportsZoom: Boolean
+        get() = maxZoomRatio > minZoomRatio + 0.05f
+}
+
+/**
+ * Unified GPU color grading parameters shared across:
+ * 1. Real-time CameraX OpenGL ES preview shader
+ * 2. Full-resolution GPU photo capture pipeline
+ * 3. Native Photo Editor GPU preview and export
+ */
+@Immutable
+data class ColorGradeParams(
+    val exposure: Float = 0f,          // -2.0 .. +2.0 EV stops
+    val contrast: Float = 0f,          // -1.0 .. +1.0
+    val highlights: Float = 0f,        // -1.0 .. +1.0
+    val shadows: Float = 0f,           // -1.0 .. +1.0
+    val temperature: Float = 0f,       // -1.0 (cool) .. +1.0 (warm)
+    val tint: Float = 0f,              // -1.0 (green) .. +1.0 (magenta)
+    val saturation: Float = 0f,        // -1.0 .. +1.0
+    val sharpness: Float = 0f,         //  0.0 ..  1.0
+    val grain: Float = 0f,             //  0.0 ..  1.0
+    val vignette: Float = 0f,          //  0.0 ..  1.0
+    val fade: Float = 0f,              //  0.0 ..  0.40 (film black lift)
+    val shadowTintR: Float = 0f,       // -0.25 .. +0.25 split tone
+    val shadowTintG: Float = 0f,
+    val shadowTintB: Float = 0f,
+    val highlightTintR: Float = 0f,
+    val highlightTintG: Float = 0f,
+    val highlightTintB: Float = 0f,
+    val monochrome: Float = 0f,        // 0.0 (color) .. 1.0 (B&W)
+    val bwWeightR: Float = 0.299f,
+    val bwWeightG: Float = 0.587f,
+    val bwWeightB: Float = 0.114f
+) {
+    fun isNeutral(): Boolean {
+        return exposure == 0f &&
+            contrast == 0f &&
+            highlights == 0f &&
+            shadows == 0f &&
+            temperature == 0f &&
+            tint == 0f &&
+            saturation == 0f &&
+            sharpness == 0f &&
+            grain == 0f &&
+            vignette == 0f &&
+            fade == 0f &&
+            shadowTintR == 0f && shadowTintG == 0f && shadowTintB == 0f &&
+            highlightTintR == 0f && highlightTintG == 0f && highlightTintB == 0f &&
+            monochrome == 0f
+    }
+
+    /**
+     * Scales all non-neutral grading values by [intensity] in 0f..1f for real-time preset blending.
+     */
+    fun scaledBy(intensity: Float): ColorGradeParams {
+        val t = intensity.coerceIn(0f, 1f)
+        if (t <= 0.001f) return ColorGradeParams()
+        if (t >= 0.999f) return this
+        return ColorGradeParams(
+            exposure = exposure * t,
+            contrast = contrast * t,
+            highlights = highlights * t,
+            shadows = shadows * t,
+            temperature = temperature * t,
+            tint = tint * t,
+            saturation = saturation * t,
+            sharpness = sharpness * t,
+            grain = grain * t,
+            vignette = vignette * t,
+            fade = fade * t,
+            shadowTintR = shadowTintR * t,
+            shadowTintG = shadowTintG * t,
+            shadowTintB = shadowTintB * t,
+            highlightTintR = highlightTintR * t,
+            highlightTintG = highlightTintG * t,
+            highlightTintB = highlightTintB * t,
+            monochrome = monochrome * t,
+            bwWeightR = bwWeightR,
+            bwWeightG = bwWeightG,
+            bwWeightB = bwWeightB
+        )
+    }
+
+    /**
+     * Combines a base preset with fine user editor adjustments.
+     */
+    fun combineWith(delta: ColorGradeParams): ColorGradeParams {
+        return ColorGradeParams(
+            exposure = (exposure + delta.exposure).coerceIn(-2.0f, 2.0f),
+            contrast = (contrast + delta.contrast).coerceIn(-1.0f, 1.0f),
+            highlights = (highlights + delta.highlights).coerceIn(-1.0f, 1.0f),
+            shadows = (shadows + delta.shadows).coerceIn(-1.0f, 1.0f),
+            temperature = (temperature + delta.temperature).coerceIn(-1.0f, 1.0f),
+            tint = (tint + delta.tint).coerceIn(-1.0f, 1.0f),
+            saturation = (saturation + delta.saturation).coerceIn(-1.0f, 1.0f),
+            sharpness = (sharpness + delta.sharpness).coerceIn(0f, 1.0f),
+            grain = (grain + delta.grain).coerceIn(0f, 1.0f),
+            vignette = (vignette + delta.vignette).coerceIn(0f, 1.0f),
+            fade = (fade + delta.fade).coerceIn(0f, 0.4f),
+            shadowTintR = (shadowTintR + delta.shadowTintR).coerceIn(-0.25f, 0.25f),
+            shadowTintG = (shadowTintG + delta.shadowTintG).coerceIn(-0.25f, 0.25f),
+            shadowTintB = (shadowTintB + delta.shadowTintB).coerceIn(-0.25f, 0.25f),
+            highlightTintR = (highlightTintR + delta.highlightTintR).coerceIn(-0.25f, 0.25f),
+            highlightTintG = (highlightTintG + delta.highlightTintG).coerceIn(-0.25f, 0.25f),
+            highlightTintB = (highlightTintB + delta.highlightTintB).coerceIn(-0.25f, 0.25f),
+            monochrome = (monochrome + delta.monochrome).coerceIn(0f, 1f),
+            bwWeightR = bwWeightR,
+            bwWeightG = bwWeightG,
+            bwWeightB = bwWeightB
+        )
+    }
+}
+
+@Immutable
+data class FilterPreset(
+    val id: String,
+    val name: String,
+    val shortCode: String,
+    val category: String,
+    val params: ColorGradeParams,
+    val swatchPrimaryHex: Long,
+    val swatchAccentHex: Long,
+    val isCustom: Boolean = false,
+    val customDbId: Long? = null
+)
+
+object BuiltInPresets {
+    const val ORIGINAL_ID = "builtin_original"
+
+    val list: List<FilterPreset> = listOf(
+        FilterPreset(
+            id = ORIGINAL_ID,
+            name = "Original",
+            shortCode = "STD",
+            category = "Sensor",
+            params = ColorGradeParams(),
+            swatchPrimaryHex = 0xFF2C2C32,
+            swatchAccentHex = 0xFF9A9AA3
+        ),
+        FilterPreset(
+            id = "builtin_leica_cinema",
+            name = "Leica Chrome",
+            shortCode = "L-CH",
+            category = "Leica Inspired",
+            params = ColorGradeParams(
+                exposure = 0.04f,
+                contrast = 0.26f,
+                highlights = -0.18f,
+                shadows = -0.14f,
+                temperature = 0.06f,
+                tint = -0.02f,
+                saturation = -0.06f,
+                sharpness = 0.28f,
+                grain = 0.08f,
+                vignette = 0.34f,
+                shadowTintR = -0.02f,
+                shadowTintG = 0.01f,
+                shadowTintB = 0.04f,
+                highlightTintR = 0.04f,
+                highlightTintG = 0.02f,
+                highlightTintB = -0.02f
+            ),
+            swatchPrimaryHex = 0xFF2B201D,
+            swatchAccentHex = 0xFFD92B2B
+        ),
+        FilterPreset(
+            id = "builtin_sony_natural",
+            name = "Sony Natural",
+            shortCode = "S-NT",
+            category = "Sony Inspired",
+            params = ColorGradeParams(
+                exposure = 0.03f,
+                contrast = 0.08f,
+                highlights = -0.12f,
+                shadows = 0.14f,
+                temperature = -0.02f,
+                tint = 0.01f,
+                saturation = 0.08f,
+                sharpness = 0.22f,
+                vignette = 0.08f
+            ),
+            swatchPrimaryHex = 0xFF1D2832,
+            swatchAccentHex = 0xFF7CB2D9
+        ),
+        FilterPreset(
+            id = "builtin_portra_400",
+            name = "Portra 400",
+            shortCode = "P400",
+            category = "Film Stock",
+            params = ColorGradeParams(
+                exposure = 0.12f,
+                contrast = -0.04f,
+                highlights = -0.24f,
+                shadows = 0.22f,
+                temperature = 0.22f,
+                tint = 0.06f,
+                saturation = -0.08f,
+                sharpness = 0.08f,
+                grain = 0.22f,
+                vignette = 0.16f,
+                fade = 0.06f,
+                shadowTintR = 0.03f,
+                shadowTintG = 0.01f,
+                shadowTintB = -0.02f,
+                highlightTintR = 0.06f,
+                highlightTintG = 0.04f,
+                highlightTintB = -0.03f
+            ),
+            swatchPrimaryHex = 0xFF423125,
+            swatchAccentHex = 0xFFE3B882
+        ),
+        FilterPreset(
+            id = "builtin_fuji_classic",
+            name = "Fuji Classic",
+            shortCode = "F-CC",
+            category = "Film Sim",
+            params = ColorGradeParams(
+                exposure = 0.0f,
+                contrast = 0.20f,
+                highlights = -0.14f,
+                shadows = 0.08f,
+                temperature = -0.06f,
+                tint = -0.05f,
+                saturation = -0.18f,
+                sharpness = 0.18f,
+                grain = 0.16f,
+                vignette = 0.20f,
+                fade = 0.04f,
+                shadowTintR = -0.04f,
+                shadowTintG = 0.03f,
+                shadowTintB = 0.05f,
+                highlightTintR = 0.04f,
+                highlightTintG = 0.03f,
+                highlightTintB = -0.01f
+            ),
+            swatchPrimaryHex = 0xFF1F302D,
+            swatchAccentHex = 0xFF6BA695
+        ),
+        FilterPreset(
+            id = "builtin_fuji_velvia",
+            name = "Vivid Slide",
+            shortCode = "V-SL",
+            category = "Film Sim",
+            params = ColorGradeParams(
+                exposure = 0.02f,
+                contrast = 0.28f,
+                highlights = -0.10f,
+                shadows = -0.10f,
+                temperature = 0.05f,
+                tint = 0.05f,
+                saturation = 0.36f,
+                sharpness = 0.26f,
+                grain = 0.06f,
+                vignette = 0.18f
+            ),
+            swatchPrimaryHex = 0xFF2E2238,
+            swatchAccentHex = 0xFFC8698F
+        ),
+        FilterPreset(
+            id = "builtin_vintage_analog",
+            name = "Analog 78",
+            shortCode = "AN78",
+            category = "Vintage",
+            params = ColorGradeParams(
+                exposure = 0.06f,
+                contrast = -0.08f,
+                highlights = -0.22f,
+                shadows = 0.18f,
+                temperature = 0.28f,
+                tint = -0.08f,
+                saturation = -0.22f,
+                sharpness = 0.0f,
+                grain = 0.36f,
+                vignette = 0.42f,
+                fade = 0.14f,
+                shadowTintR = -0.02f,
+                shadowTintG = 0.04f,
+                shadowTintB = 0.03f,
+                highlightTintR = 0.09f,
+                highlightTintG = 0.05f,
+                highlightTintB = -0.05f
+            ),
+            swatchPrimaryHex = 0xFF3E3524,
+            swatchAccentHex = 0xFFC9A66B
+        ),
+        FilterPreset(
+            id = "builtin_moody_cinema",
+            name = "Noir Cinema",
+            shortCode = "NOIR",
+            category = "Cinematic",
+            params = ColorGradeParams(
+                exposure = -0.14f,
+                contrast = 0.34f,
+                highlights = -0.26f,
+                shadows = -0.20f,
+                temperature = -0.14f,
+                tint = -0.04f,
+                saturation = -0.24f,
+                sharpness = 0.22f,
+                grain = 0.18f,
+                vignette = 0.48f,
+                fade = 0.05f,
+                shadowTintR = -0.07f,
+                shadowTintG = 0.02f,
+                shadowTintB = 0.09f,
+                highlightTintR = 0.08f,
+                highlightTintG = 0.04f,
+                highlightTintB = -0.05f
+            ),
+            swatchPrimaryHex = 0xFF152229,
+            swatchAccentHex = 0xFF4F879A
+        ),
+        FilterPreset(
+            id = "builtin_monochrom",
+            name = "M-Mono B&W",
+            shortCode = "MONO",
+            category = "Black & White",
+            params = ColorGradeParams(
+                exposure = 0.04f,
+                contrast = 0.38f,
+                highlights = -0.12f,
+                shadows = -0.16f,
+                sharpness = 0.32f,
+                grain = 0.24f,
+                vignette = 0.32f,
+                fade = 0.03f,
+                monochrome = 1.0f,
+                bwWeightR = 0.42f,
+                bwWeightG = 0.44f,
+                bwWeightB = 0.14f
+            ),
+            swatchPrimaryHex = 0xFF1B1B1E,
+            swatchAccentHex = 0xFFE5E5E5
+        ),
+        FilterPreset(
+            id = "builtin_warm_golden",
+            name = "Golden Hour",
+            shortCode = "WARM",
+            category = "Tonal",
+            params = ColorGradeParams(
+                exposure = 0.08f,
+                contrast = 0.10f,
+                highlights = -0.16f,
+                shadows = 0.12f,
+                temperature = 0.40f,
+                tint = 0.04f,
+                saturation = 0.10f,
+                sharpness = 0.10f,
+                grain = 0.10f,
+                vignette = 0.20f,
+                highlightTintR = 0.08f,
+                highlightTintG = 0.04f,
+                highlightTintB = -0.06f
+            ),
+            swatchPrimaryHex = 0xFF462E18,
+            swatchAccentHex = 0xFFE5A93C
+        ),
+        FilterPreset(
+            id = "builtin_cool_arctic",
+            name = "Arctic Slate",
+            shortCode = "COOL",
+            category = "Tonal",
+            params = ColorGradeParams(
+                exposure = 0.02f,
+                contrast = 0.14f,
+                highlights = -0.10f,
+                shadows = 0.06f,
+                temperature = -0.36f,
+                tint = 0.02f,
+                saturation = -0.12f,
+                sharpness = 0.20f,
+                grain = 0.08f,
+                vignette = 0.22f,
+                shadowTintR = -0.05f,
+                shadowTintG = 0.01f,
+                shadowTintB = 0.08f
+            ),
+            swatchPrimaryHex = 0xFF1A2838,
+            swatchAccentHex = 0xFF6DA8D6
+        )
+    )
+
+    fun findById(id: String): FilterPreset {
+        return list.firstOrNull { it.id == id } ?: list.first()
+    }
+}
+
+fun formatDurationTimer(durationMs: Long): String {
+    val totalSec = (durationMs / 1000L).coerceAtLeast(0L)
+    val hours = totalSec / 3600L
+    val mins = (totalSec % 3600L) / 60L
+    val secs = totalSec % 60L
+    return if (hours > 0L) {
+        String.format("%02d:%02d:%02d", hours, mins, secs)
+    } else {
+        String.format("%02d:%02d", mins, secs)
+    }
+}
+
+fun formatEvValue(ev: Float): String {
+    val rounded = (ev * 10f).roundToInt() / 10f
+    return when {
+        rounded > 0f -> String.format("+%.1f", rounded)
+        rounded < 0f -> String.format("%.1f", rounded)
+        else -> "0.0"
+    }
+}

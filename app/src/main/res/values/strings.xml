@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nimzz Camera</string>
+
+    <!-- Permissions -->
+    <string name="permission_camera_title">Allow camera access</string>
+    <string name="permission_camera_rationale">Nimzz Camera needs access to your device camera to display a live optical preview and capture photos and videos.</string>
+    <string name="permission_camera_grant">Allow camera</string>
+    <string name="permission_open_settings">Open app settings</string>
+    <string name="permission_audio_rationale">Microphone access enables stereo audio during video capture.</string>
+    <string name="permission_audio_grant">Enable Mic</string>
+
+    <!-- Camera Modes & Actions -->
+    <string name="mode_photo">Photo</string>
+    <string name="mode_video">Video</string>
+    <string name="action_capture_photo">Capture photo</string>
+    <string name="action_start_recording">Start video recording</string>
+    <string name="action_stop_recording">Stop video recording</string>
+    <string name="action_switch_camera">Switch front and rear camera</string>
+    <string name="action_open_editor">Open photo editor</string>
+    <string name="action_pick_photo">Import photo from gallery</string>
+    <string name="action_toggle_flash">Toggle flash mode</string>
+    <string name="action_camera_settings">Camera settings</string>
+    <string name="action_toggle_filters">Color profiles and presets</string>
+    <string name="action_toggle_manual">Manual exposure and focus</string>
+    <string name="action_toggle_grid">Composition guides</string>
+    <string name="action_back">Navigate back</string>
+    <string name="action_close">Close</string>
+
+    <!-- Flash -->
+    <string name="flash_off">Off</string>
+    <string name="flash_auto">Auto</string>
+    <string name="flash_on">On</string>
+    <string name="flash_torch">Torch</string>
+
+    <!-- Grid Guides -->
+    <string name="grid_off">Off</string>
+    <string name="grid_thirds">3×3 Thirds</string>
+    <string name="grid_golden">Golden Φ</string>
+    <string name="grid_crosshair">Crosshair</string>
+    <string name="grid_diagonal">Diagonal</string>
+
+    <!-- Manual Controls -->
+    <string name="label_ev">Exposure</string>
+    <string name="label_focus">MF</string>
+    <string name="label_focus_title">Focus</string>
+    <string name="label_af">AF</string>
+    <string name="label_af_auto">Auto</string>
+    <string name="label_af_only">Auto only (sensor)</string>
+    <string name="label_infinity">∞ Infinity</string>
+    <string name="label_macro">Macro</string>
+    <string name="label_unsupported">Unsupported</string>
+    <string name="label_reset">Reset</string>
+    <string name="label_pro">PRO</string>
+    <string name="label_new">New</string>
+
+    <!-- Settings Sheet -->
+    <string name="settings_title">Camera settings</string>
+    <string name="settings_language">Language / Bahasa</string>
+    <string name="lang_system">System</string>
+    <string name="lang_indonesian">Indonesia</string>
+    <string name="lang_english">English</string>
+    <string name="settings_photo_resolution">Photo resolution</string>
+    <string name="settings_phone_mode">Phone modes</string>
+    <string name="settings_phone_mode_none">This phone does not offer built-in camera modes to third-party apps. Only the phone\'s own camera app can use them.</string>
+    <string name="settings_phone_mode_hint">Runs the phone maker\'s own multi-frame processing, like HDR and night. While a mode is on, manual controls and the live film preview on Android 12 and older are unavailable. Film profiles still apply to the saved photo.</string>
+    <string name="settings_resolution_hint">Most phones merge pixels, so the standard choice is around 12 MP even on a 50 or 200 MP sensor. Max needs the sensor\'s full-resolution mode and is hidden when the phone does not offer it. With a film profile or the front camera, the saved photo is limited to about 12 MP; Original keeps the full file.</string>
+    <string name="phone_mode_off">Off</string>
+    <string name="phone_mode_auto">Auto</string>
+    <string name="phone_mode_hdr">HDR</string>
+    <string name="phone_mode_night">Night</string>
+    <string name="phone_mode_bokeh">Portrait</string>
+    <string name="phone_mode_face">Face retouch</string>
+    <string name="label_high_res">Max</string>
+    <string name="settings_composition_grid">Composition Guide</string>
+    <string name="settings_video_quality">Video Capture</string>
+    <string name="settings_video_fps">Frame Rate</string>
+    <string name="settings_stabilization">Stabilization</string>
+    <string name="settings_video_eis">Electronic Video Stabilization</string>
+    <string name="settings_preview_eis">Preview Stabilization</string>
+    <string name="settings_hardware_supported">Hardware supported</string>
+    <string name="settings_hardware_unsupported">Not supported by this sensor</string>
+    <string name="settings_hardware_profile">Sensor capability</string>
+    <string name="settings_audio_recording">Record Video Audio</string>
+    <string name="settings_audio_enabled">Microphone enabled for video capture</string>
+    <string name="settings_audio_tap_grant">Tap to grant microphone access</string>
+
+    <!-- Presets -->
+    <string name="presets_title">Color profiles</string>
+    <string name="preset_create_new">New Preset</string>
+    <string name="preset_save_dialog_title">Save custom preset</string>
+    <string name="preset_name_hint">Preset name (e.g. Tokyo Dusk)</string>
+    <string name="preset_save">Save</string>
+    <string name="preset_cancel">Cancel</string>
+    <string name="preset_delete">Delete preset</string>
+    <string name="preset_monochrome_bw">Monochrome B&amp;W</string>
+
+    <!-- Photo Editor -->
+    <string name="editor_title">Darkroom</string>
+    <string name="editor_empty_title">Choose a photo</string>
+    <string name="editor_empty_subtitle">Capture a frame with Nimzz Camera or import a photo from your library to grade it offline with GPU precision.</string>
+    <string name="editor_import_photo">Import Photo</string>
+    <string name="editor_export">Export</string>
+    <string name="editor_reset">Reset</string>
+    <string name="editor_compare_split">Compare</string>
+    <string name="editor_before">Before</string>
+    <string name="editor_after">After</string>
+    <string name="editor_save_preset">Save Preset</string>
+    <string name="editor_tab_adjust">Adjust</string>
+    <string name="editor_tab_presets">Profiles</string>
+
+    <!-- Editor Sliders -->
+    <string name="adj_exposure">Exposure</string>
+    <string name="adj_contrast">Contrast</string>
+    <string name="adj_highlights">Highlights</string>
+    <string name="adj_shadows">Shadows</string>
+    <string name="adj_temperature">Temperature</string>
+    <string name="adj_tint">Tint</string>
+    <string name="adj_saturation">Saturation</string>
+    <string name="adj_sharpness">Sharpness</string>
+    <string name="adj_grain">Grain</string>
+    <string name="adj_vignette">Vignette</string>
+
+    <!-- Status Messages -->
+    <string name="msg_photo_saved">Saved to Pictures/Nimzz Camera</string>
+    <string name="msg_video_saved">Video saved to Movies/Nimzz Camera</string>
+    <string name="msg_export_saved">Exported edited photo to gallery</string>
+    <string name="msg_preset_saved">Custom preset saved</string>
+    <string name="msg_preset_deleted">Custom preset removed</string>
+    <string name="msg_no_camera">No usable camera sensor detected on this device.</string>
+
+    <string name="label_manual">Manual</string>
+    <string name="settings_level_hint">Any guide other than Off also shows a horizon level. The line turns green when the phone is level.</string>
+    <string name="settings_target_quality">Target %1$s</string>
+    <string name="settings_spec_zoom">Zoom range</string>
+    <string name="settings_spec_manual_focus">Manual focus</string>
+    <string name="settings_spec_flash">Flash</string>
+    <string name="value_supported">Supported</string>
+    <string name="value_unavailable">Not available</string>
+    <string name="value_yes">Yes</string>
+    <string name="value_none">None</string>
+</resources>
