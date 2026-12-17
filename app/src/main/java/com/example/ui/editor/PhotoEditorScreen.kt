@@ -15,6 +15,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +79,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.model.BuiltInPresets
+import com.example.data.SavedLook
+import com.example.model.EditRecipe
 import com.example.model.FilterPreset
+import com.example.model.LocalKind
+import com.example.model.Pt
 import com.example.ui.camera.PresetFilmChip
 import com.example.ui.components.rememberPresetThumbnails
 import com.example.ui.camera.drawCornerBrackets
@@ -102,9 +108,16 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private enum class EditorTab {
+internal enum class EditorTab {
     ADJUST,
-    PROFILES
+    PROFILES,
+    COLOR,
+    CURVES,
+    EFFECTS,
+    LOCAL,
+    CROP,
+    FRAME,
+    LOOKS
 }
 
 @Composable
@@ -121,6 +134,8 @@ fun PhotoEditorScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var activeTab by remember { mutableStateOf(EditorTab.ADJUST) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
+    var localIndex by remember { mutableStateOf(0) }
+    val lookSavedMsg = stringResource(R.string.msg_look_saved)
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -128,6 +143,12 @@ fun PhotoEditorScreen(
         if (selectedUri != null) {
             viewModel.loadImage(selectedUri)
         }
+    }
+
+    val secondPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { selectedUri ->
+        if (selectedUri != null) viewModel.setSecondExposure(selectedUri)
     }
 
     LaunchedEffect(presets) {
@@ -198,7 +219,14 @@ fun PhotoEditorScreen(
                     val original = uiState.originalPreview!!
                     val edited = uiState.editedPreview ?: original
 
+                    val activeLocal = uiState.recipe.locals.getOrNull(localIndex)
+                    val paintEnabled = activeTab == EditorTab.LOCAL && activeLocal != null &&
+                        activeLocal.kind != LocalKind.LUMA
                     BeforeAfterPhotoCanvas(
+                        paintEnabled = paintEnabled,
+                        onPaint = { pt, start ->
+                            viewModel.updateRecipe { r -> applyLocalGesture(r, localIndex, pt, start) }
+                        },
                         original = original,
                         edited = edited,
                         splitCompareEnabled = uiState.splitCompareEnabled,
@@ -247,7 +275,19 @@ fun PhotoEditorScreen(
                 onSelectPreset = viewModel::selectPreset,
                 onPresetIntensityChange = viewModel::updatePresetIntensity,
                 onToggleSplitCompare = viewModel::toggleSplitCompare,
-                onResetAll = viewModel::resetAll
+                onResetAll = viewModel::resetAll,
+                localIndex = localIndex,
+                onLocalIndex = { localIndex = it },
+                onRecipe = viewModel::updateRecipe,
+                onPickSecond = {
+                    secondPickerLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                onClearSecond = viewModel::clearSecondExposure,
+                onSaveLook = { viewModel.saveLook(it, lookSavedMsg) },
+                onApplyLook = viewModel::applyLook,
+                onDeleteLook = viewModel::deleteLook
             )
         }
     }
@@ -407,7 +447,15 @@ private fun EditorControlConsole(
     onSelectPreset: (String) -> Unit,
     onPresetIntensityChange: (Float) -> Unit,
     onToggleSplitCompare: () -> Unit,
-    onResetAll: () -> Unit
+    onResetAll: () -> Unit,
+    localIndex: Int,
+    onLocalIndex: (Int) -> Unit,
+    onRecipe: RecipeEdit,
+    onPickSecond: () -> Unit,
+    onClearSecond: () -> Unit,
+    onSaveLook: (String) -> Unit,
+    onApplyLook: (SavedLook) -> Unit,
+    onDeleteLook: (String) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -425,24 +473,34 @@ private fun EditorControlConsole(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
+            val tabItems = listOf(
+                EditorTab.ADJUST to R.string.editor_tab_adjust,
+                EditorTab.PROFILES to R.string.editor_tab_presets,
+                EditorTab.COLOR to R.string.tab_color,
+                EditorTab.CURVES to R.string.tab_curves,
+                EditorTab.EFFECTS to R.string.tab_effects,
+                EditorTab.LOCAL to R.string.tab_local,
+                EditorTab.CROP to R.string.tab_crop,
+                EditorTab.FRAME to R.string.tab_frame,
+                EditorTab.LOOKS to R.string.tab_looks
+            )
+            LazyRow(
                 modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
                     .clip(CircleShape)
                     .background(AnodizedSurface)
-                    .padding(3.dp)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                EditorConsoleTab(
-                    label = stringResource(R.string.editor_tab_adjust),
-                    selected = activeTab == EditorTab.ADJUST,
-                    onClick = { onSelectTab(EditorTab.ADJUST) },
-                    modifier = Modifier.testTag("editor_tab_adjust")
-                )
-                EditorConsoleTab(
-                    label = stringResource(R.string.editor_tab_presets),
-                    selected = activeTab == EditorTab.PROFILES,
-                    onClick = { onSelectTab(EditorTab.PROFILES) },
-                    modifier = Modifier.testTag("editor_tab_profiles")
-                )
+                items(tabItems, key = { it.first.name }) { (tab, labelRes) ->
+                    EditorConsoleTab(
+                        label = stringResource(labelRes),
+                        selected = activeTab == tab,
+                        onClick = { onSelectTab(tab) },
+                        modifier = Modifier.testTag("editor_tab_" + tab.name.lowercase())
+                    )
+                }
             }
 
             Row(
@@ -582,7 +640,7 @@ private fun EditorControlConsole(
                     )
                 }
             }
-        } else {
+        } else if (activeTab == EditorTab.PROFILES) {
             val activePreset = presets.firstOrNull { it.id == state.selectedPresetId }
                 ?: BuiltInPresets.list.first()
             val showIntensity = activePreset.id != BuiltInPresets.ORIGINAL_ID
@@ -686,12 +744,39 @@ private fun EditorControlConsole(
                     }
                 }
             }
+        } else {
+            AdvancedEditorPanel(
+                tab = activeTab,
+                state = state,
+                localIndex = localIndex,
+                onLocalIndex = onLocalIndex,
+                onRecipe = onRecipe,
+                onPickSecond = onPickSecond,
+                onClearSecond = onClearSecond,
+                onSaveLook = onSaveLook,
+                onApplyLook = onApplyLook,
+                onDeleteLook = onDeleteLook
+            )
         }
     }
 }
 
+internal fun applyLocalGesture(r: EditRecipe, index: Int, pt: Pt, start: Boolean): EditRecipe {
+    val layer = r.locals.getOrNull(index) ?: return r
+    val updated = when (layer.kind) {
+        LocalKind.BRUSH -> if (start || layer.strokes.isEmpty()) {
+            layer.copy(strokes = layer.strokes + listOf(listOf(pt)))
+        } else {
+            layer.copy(strokes = layer.strokes.dropLast(1) + listOf(layer.strokes.last() + pt))
+        }
+        LocalKind.LINEAR, LocalKind.RADIAL -> layer.copy(cx = pt.x, cy = pt.y)
+        LocalKind.LUMA -> layer
+    }
+    return r.copy(locals = r.locals.mapIndexed { i, l -> if (i == index) updated else l })
+}
+
 @Composable
-private fun CategoryChip(
+internal fun CategoryChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit
@@ -787,6 +872,8 @@ private fun AdjustmentToolTile(
 
 @Composable
 private fun BeforeAfterPhotoCanvas(
+    paintEnabled: Boolean,
+    onPaint: (Pt, Boolean) -> Unit,
     original: Bitmap,
     edited: Bitmap,
     splitCompareEnabled: Boolean,
@@ -795,6 +882,7 @@ private fun BeforeAfterPhotoCanvas(
     onSplitDelta: (Float) -> Unit,
     onHoldingCompareChange: (Boolean) -> Unit
 ) {
+    val paintNow by rememberUpdatedState(onPaint)
     val origImage = remember(original) { original.asImageBitmap() }
     val editImage = remember(edited) { edited.asImageBitmap() }
     var photoWidthPx by remember { mutableStateOf(1f) }
@@ -817,7 +905,30 @@ private fun BeforeAfterPhotoCanvas(
                 .clip(photoShape)
                 .border(0.75.dp, HairlineTitanium, photoShape)
                 .onSizeChanged { photoWidthPx = it.width.toFloat().coerceAtLeast(1f) }
-                .pointerInput(splitCompareEnabled, photoWidthPx) {
+                .pointerInput(paintEnabled) {
+                    if (paintEnabled) {
+                        detectDragGestures(
+                            onDragStart = { o ->
+                                paintNow(Pt(o.x / size.width, o.y / size.height), true)
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                paintNow(Pt(change.position.x / size.width, change.position.y / size.height), false)
+                            }
+                        )
+                    }
+                }
+                .pointerInput(paintEnabled) {
+                    if (paintEnabled) {
+                        detectTapGestures(
+                            onTap = { o -> paintNow(Pt(o.x / size.width, o.y / size.height), true) }
+                        )
+                    }
+                }
+                .pointerInput(splitCompareEnabled, photoWidthPx, paintEnabled) {
+                    if (paintEnabled) {
+                        return@pointerInput
+                    }
                     if (splitCompareEnabled) {
                         detectHorizontalDragGestures { change, dragAmount ->
                             change.consume()

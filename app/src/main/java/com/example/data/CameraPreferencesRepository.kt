@@ -32,7 +32,7 @@ data class StoredCameraPrefs(
     val recordAudioEnabled: Boolean = true,
     val selectedResolutionKey: String? = null,
     val selectedPhoneMode: PhoneMode? = null,
-    val stabilizerMode: StabilizerMode = StabilizerMode.GYRO,
+    val stabilizerMode: StabilizerMode = StabilizerMode.STANDARD,
     val selectedVideoQualityKey: String? = null,
     val stabilizerFlip: Boolean = false,
     val steadyShutter: Boolean = true
@@ -78,7 +78,7 @@ class CameraPreferencesRepository(private val context: Context) {
                 ?.let { name -> PhoneMode.entries.firstOrNull { it.name == name } },
             stabilizerMode = prefs[Keys.STABILIZER_MODE]
                 ?.let { name -> StabilizerMode.entries.firstOrNull { it.name == name } }
-                ?: StabilizerMode.GYRO,
+                ?: StabilizerMode.STANDARD,
             selectedVideoQualityKey = prefs[Keys.VIDEO_QUALITY_KEY],
             stabilizerFlip = prefs[Keys.STABILIZER_FLIP] ?: false,
             steadyShutter = prefs[Keys.STEADY_SHUTTER] ?: true

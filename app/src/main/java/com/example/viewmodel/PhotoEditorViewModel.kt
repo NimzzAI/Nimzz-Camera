@@ -7,10 +7,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.NimzzDatabase
 import com.example.data.PresetRepository
-import com.example.filter.GpuPhotoRenderer
+import com.example.data.RecipeStore
+import com.example.data.SavedLook
+import com.example.filter.EditPipeline
 import com.example.filter.MediaStorageHelper
 import com.example.model.BuiltInPresets
 import com.example.model.ColorGradeParams
+import com.example.model.DoubleExposure
+import com.example.model.EditRecipe
 import com.example.model.FilterPreset
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -44,6 +48,8 @@ data class PhotoEditorUiState(
     val selectedPresetId: String = BuiltInPresets.ORIGINAL_ID,
     val presetIntensity: Float = 1.0f,
     val manualAdjustments: ColorGradeParams = ColorGradeParams(),
+    val recipe: EditRecipe = EditRecipe(),
+    val looks: List<SavedLook> = emptyList(),
     val activeAdjustment: EditorAdjustment = EditorAdjustment.EXPOSURE,
     val splitCompareEnabled: Boolean = false,
     val splitRatio: Float = 0.5f,
@@ -71,7 +77,7 @@ data class PhotoEditorUiState(
     }
 
     fun hasChanges(): Boolean {
-        return selectedPresetId != BuiltInPresets.ORIGINAL_ID || !manualAdjustments.isNeutral()
+        return selectedPresetId != BuiltInPresets.ORIGINAL_ID || !manualAdjustments.isNeutral() || !recipe.isNeutral()
     }
 }
 
@@ -84,6 +90,8 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
     private val _uiState = MutableStateFlow(PhotoEditorUiState())
     val uiState: StateFlow<PhotoEditorUiState> = _uiState.asStateFlow()
 
+    private val recipeStore = RecipeStore(application)
+    private var secondBitmap: Bitmap? = null
     private var renderJob: Job? = null
     private var cachedPresets: List<FilterPreset> = BuiltInPresets.list
 
@@ -100,11 +108,14 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
                 selectedPresetId = BuiltInPresets.ORIGINAL_ID,
                 presetIntensity = 1.0f,
                 manualAdjustments = ColorGradeParams(),
+                recipe = EditRecipe(),
                 splitCompareEnabled = false,
                 splitRatio = 0.5f,
                 message = null
             )
         }
+        secondBitmap = null
+        refreshLooks()
         viewModelScope.launch {
             val decoded = MediaStorageHelper.decodeUriOriented(
                 context = getApplication(),
@@ -129,6 +140,66 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
                     isLoadingImage = false
                 )
             }
+        }
+    }
+
+    fun refreshLooks() {
+        viewModelScope.launch {
+            val items = recipeStore.list()
+            _uiState.update { it.copy(looks = items) }
+        }
+    }
+
+    fun updateRecipe(transform: (EditRecipe) -> EditRecipe) {
+        _uiState.update { it.copy(recipe = transform(it.recipe)) }
+        schedulePreviewRender()
+    }
+
+    fun setSecondExposure(uri: Uri) {
+        viewModelScope.launch {
+            val bmp = MediaStorageHelper.decodeUriOriented(getApplication(), uri, 1280)
+            if (bmp == null) {
+                _uiState.update { it.copy(message = "Unable to open selected photograph.") }
+                return@launch
+            }
+            secondBitmap = bmp
+            _uiState.update {
+                it.copy(recipe = it.recipe.copy(doubleExposure = DoubleExposure(uri.toString(), it.recipe.doubleExposure.blend, it.recipe.doubleExposure.opacity.coerceAtLeast(0.5f))))
+            }
+            schedulePreviewRender()
+        }
+    }
+
+    fun clearSecondExposure() {
+        secondBitmap = null
+        updateRecipe { it.copy(doubleExposure = DoubleExposure()) }
+    }
+
+    fun saveLook(name: String, savedMessage: String) {
+        if (name.isBlank()) return
+        val s = _uiState.value
+        viewModelScope.launch {
+            recipeStore.save(name, s.selectedPresetId, s.presetIntensity, s.manualAdjustments, s.recipe)
+            _uiState.update { it.copy(message = savedMessage, looks = recipeStore.list()) }
+        }
+    }
+
+    fun applyLook(look: SavedLook) {
+        _uiState.update {
+            it.copy(
+                selectedPresetId = look.presetId,
+                presetIntensity = look.presetIntensity,
+                manualAdjustments = look.manual,
+                recipe = look.recipe.copy(doubleExposure = it.recipe.doubleExposure)
+            )
+        }
+        schedulePreviewRender()
+    }
+
+    fun deleteLook(id: String) {
+        viewModelScope.launch {
+            recipeStore.delete(id)
+            _uiState.update { it.copy(looks = recipeStore.list()) }
         }
     }
 
@@ -174,9 +245,11 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
                 selectedPresetId = BuiltInPresets.ORIGINAL_ID,
                 presetIntensity = 1.0f,
                 manualAdjustments = ColorGradeParams(),
+                recipe = EditRecipe(),
                 editedPreview = it.originalPreview
             )
         }
+        secondBitmap = null
     }
 
     fun toggleSplitCompare() {
@@ -209,6 +282,7 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
         if (state.isExporting) return
 
         val params = state.effectiveParams(cachedPresets)
+        val recipe = state.recipe
         val exportMax = MediaStorageHelper.safeMaxPhotoDimension(getApplication())
         _uiState.update { it.copy(isExporting = true) }
 
@@ -226,10 +300,11 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
             }
 
             val rendered = try {
-                if (params.isNeutral()) {
+                if (params.isNeutral() && recipe.isNeutral()) {
                     fullBitmap
                 } else {
-                    GpuPhotoRenderer.renderBitmap(fullBitmap, params, exportMax).also {
+                    val secondFull = if (recipe.doubleExposure.isActive()) secondBitmap else null
+                    EditPipeline.render(fullBitmap, params, recipe, secondFull, exportMax).also {
                         if (it !== fullBitmap) fullBitmap.recycle()
                     }
                 }
@@ -272,13 +347,14 @@ class PhotoEditorViewModel(application: Application) : AndroidViewModel(applicat
     private fun schedulePreviewRender() {
         val original = _uiState.value.originalPreview ?: return
         val params = _uiState.value.effectiveParams(cachedPresets)
+        val recipe = _uiState.value.recipe
         renderJob?.cancel()
         renderJob = viewModelScope.launch {
             delay(28L)
-            val rendered = if (params.isNeutral()) {
+            val rendered = if (params.isNeutral() && recipe.isNeutral()) {
                 original
             } else {
-                GpuPhotoRenderer.renderBitmap(original, params, PREVIEW_MAX_DIMENSION)
+                EditPipeline.render(original, params, recipe, secondBitmap, PREVIEW_MAX_DIMENSION)
             }
             _uiState.update { it.copy(editedPreview = rendered) }
         }

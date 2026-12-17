@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "Nimzz Camera";
+"NSCameraUsageDescription" = "Nimzz Camera memakai kamera sistem untuk mengambil foto dan video yang disimpan ke album Nimzz Camera.";
+"NSMicrophoneUsageDescription" = "Mikrofon merekam suara saat kamu merekam video dengan kamera sistem.";
+"NSPhotoLibraryAddUsageDescription" = "Nimzz Camera menyimpan foto dan video hasil ekspor ke pustaka dan album Nimzz Camera.";
+"NSPhotoLibraryUsageDescription" = "Nimzz Camera menampilkan foto dan video agar bisa diedit, diekspor, dan dibagikan. File asli tidak pernah diubah.";

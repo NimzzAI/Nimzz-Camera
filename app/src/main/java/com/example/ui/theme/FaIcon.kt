@@ -114,4 +114,94 @@ object FaIcon {
 
     @DrawableRes
     val ChevronRight: Int = R.drawable.ic_fa_chevron_right
+
+    @DrawableRes
+    val CameraRetro: Int = R.drawable.ic_fa_camera_retro
+
+    @DrawableRes
+    val FileImport: Int = R.drawable.ic_fa_file_import
+
+    @DrawableRes
+    val FolderOpen: Int = R.drawable.ic_fa_folder_open
+
+    @DrawableRes
+    val MobileScreen: Int = R.drawable.ic_fa_mobile_screen
+
+    @DrawableRes
+    val CircleCheck: Int = R.drawable.ic_fa_circle_check
+
+    @DrawableRes
+    val SquareCheck: Int = R.drawable.ic_fa_square_check
+
+    @DrawableRes
+    val Check: Int = R.drawable.ic_fa_check
+
+    @DrawableRes
+    val Crop: Int = R.drawable.ic_fa_crop
+
+    @DrawableRes
+    val Stamp: Int = R.drawable.ic_fa_stamp
+
+    @DrawableRes
+    val Clone: Int = R.drawable.ic_fa_clone
+
+    @DrawableRes
+    val LayerGroup: Int = R.drawable.ic_fa_layer_group
+
+    @DrawableRes
+    val Scissors: Int = R.drawable.ic_fa_scissors
+
+    @DrawableRes
+    val ChartLine: Int = R.drawable.ic_fa_chart_line
+
+    @DrawableRes
+    val Fire: Int = R.drawable.ic_fa_fire
+
+    @DrawableRes
+    val Cloud: Int = R.drawable.ic_fa_cloud
+
+    @DrawableRes
+    val Rotate: Int = R.drawable.ic_fa_rotate
+
+    @DrawableRes
+    val Eraser: Int = R.drawable.ic_fa_eraser
+
+    @DrawableRes
+    val Paintbrush: Int = R.drawable.ic_fa_paintbrush
+
+    @DrawableRes
+    val Eye: Int = R.drawable.ic_fa_eye
+
+    @DrawableRes
+    val FloppyDisk: Int = R.drawable.ic_fa_floppy_disk
+
+    @DrawableRes
+    val UpDown: Int = R.drawable.ic_fa_up_down
+
+    @DrawableRes
+    val RotateRight: Int = R.drawable.ic_fa_rotate_right
+
+    @DrawableRes
+    val MagnifyingGlass: Int = R.drawable.ic_fa_magnifying_glass
+
+    @DrawableRes
+    val CirclePlus: Int = R.drawable.ic_fa_circle_plus
+
+    @DrawableRes
+    val ArrowsLeftRight: Int = R.drawable.ic_fa_arrows_left_right
+
+    @DrawableRes
+    val BookOpen: Int = R.drawable.ic_fa_book_open
+
+    @DrawableRes
+    val BorderTopLeft: Int = R.drawable.ic_fa_border_top_left
+
+    @DrawableRes
+    val Pen: Int = R.drawable.ic_fa_pen
+
+    @DrawableRes
+    val TriangleExclamation: Int = R.drawable.ic_fa_triangle_exclamation
+
+    @DrawableRes
+    val Ellipsis: Int = R.drawable.ic_fa_ellipsis
 }

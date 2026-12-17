@@ -260,7 +260,7 @@ data class FilterPreset(
 object BuiltInPresets {
     const val ORIGINAL_ID = "builtin_original"
 
-    val list: List<FilterPreset> = listOf(
+    private val base: List<FilterPreset> = listOf(
         FilterPreset(
             id = ORIGINAL_ID,
             name = "Original",
@@ -512,6 +512,327 @@ object BuiltInPresets {
             swatchAccentHex = 0xFF6DA8D6
         )
     )
+
+    private val extra: List<FilterPreset> = listOf(
+        FilterPreset(
+            id = "builtin_sunday_200",
+            name = "Sunday 200",
+            shortCode = "SN20",
+            category = "Film Stock",
+            params = ColorGradeParams(
+                exposure = 0.1f,
+                contrast = 0.06f,
+                highlights = -0.1f,
+                shadows = 0.12f,
+                temperature = 0.28f,
+                tint = 0.03f,
+                saturation = 0.1f,
+                grain = 0.1f,
+                vignette = 0.16f,
+                fade = 0.04f
+            ),
+            swatchPrimaryHex = 0xFF3A2A18,
+            swatchAccentHex = 0xFFF2C46B
+        ),
+        FilterPreset(
+            id = "builtin_harbor_400",
+            name = "Harbor 400",
+            shortCode = "HB40",
+            category = "Film Stock",
+            params = ColorGradeParams(
+                exposure = 0.06f,
+                contrast = 0.1f,
+                highlights = -0.16f,
+                shadows = 0.1f,
+                temperature = -0.1f,
+                tint = -0.04f,
+                saturation = 0.02f,
+                grain = 0.14f,
+                vignette = 0.18f,
+                shadowTintB = 0.03f,
+                shadowTintG = 0.02f
+            ),
+            swatchPrimaryHex = 0xFF1E2A30,
+            swatchAccentHex = 0xFF8FB8B0
+        ),
+        FilterPreset(
+            id = "builtin_neon_800",
+            name = "Neon Night 800",
+            shortCode = "NN80",
+            category = "Film Stock",
+            params = ColorGradeParams(
+                exposure = 0.14f,
+                contrast = 0.18f,
+                highlights = -0.2f,
+                shadows = 0.16f,
+                temperature = -0.06f,
+                tint = 0.1f,
+                saturation = 0.2f,
+                grain = 0.2f,
+                vignette = 0.3f,
+                shadowTintB = 0.06f,
+                highlightTintR = 0.05f
+            ),
+            swatchPrimaryHex = 0xFF171028,
+            swatchAccentHex = 0xFFFF4FA3
+        ),
+        FilterPreset(
+            id = "builtin_tungsten_500",
+            name = "Tungsten 500T",
+            shortCode = "TG50",
+            category = "Cine",
+            params = ColorGradeParams(
+                exposure = 0.02f,
+                contrast = 0.16f,
+                highlights = -0.14f,
+                shadows = 0.06f,
+                temperature = -0.28f,
+                tint = 0.0f,
+                saturation = 0.04f,
+                grain = 0.16f,
+                vignette = 0.24f,
+                shadowTintB = 0.07f,
+                highlightTintR = 0.06f,
+                highlightTintG = 0.02f
+            ),
+            swatchPrimaryHex = 0xFF14202C,
+            swatchAccentHex = 0xFFF5A25B
+        ),
+        FilterPreset(
+            id = "builtin_teal_orange",
+            name = "Teal and Orange",
+            shortCode = "TL-OR",
+            category = "Cine",
+            params = ColorGradeParams(
+                contrast = 0.22f,
+                highlights = -0.16f,
+                shadows = -0.04f,
+                temperature = 0.08f,
+                saturation = 0.1f,
+                grain = 0.06f,
+                vignette = 0.26f,
+                shadowTintR = -0.05f,
+                shadowTintG = 0.02f,
+                shadowTintB = 0.07f,
+                highlightTintR = 0.07f,
+                highlightTintG = 0.03f,
+                highlightTintB = -0.05f
+            ),
+            swatchPrimaryHex = 0xFF0F3340,
+            swatchAccentHex = 0xFFF28C38
+        ),
+        FilterPreset(
+            id = "builtin_bleach_bypass",
+            name = "Bleach Bypass",
+            shortCode = "BLBY",
+            category = "Cine",
+            params = ColorGradeParams(
+                contrast = 0.34f,
+                highlights = -0.1f,
+                shadows = -0.08f,
+                saturation = -0.42f,
+                sharpness = 0.3f,
+                grain = 0.18f,
+                vignette = 0.22f
+            ),
+            swatchPrimaryHex = 0xFF2B2B2B,
+            swatchAccentHex = 0xFFA8A8A0
+        ),
+        FilterPreset(
+            id = "builtin_cross_process",
+            name = "Cross Process",
+            shortCode = "XPRO",
+            category = "Experimental",
+            params = ColorGradeParams(
+                contrast = 0.24f,
+                highlights = 0.04f,
+                shadows = 0.04f,
+                temperature = 0.12f,
+                tint = -0.16f,
+                saturation = 0.26f,
+                grain = 0.1f,
+                vignette = 0.2f,
+                shadowTintR = -0.04f,
+                shadowTintG = 0.07f,
+                shadowTintB = 0.05f,
+                highlightTintR = 0.08f,
+                highlightTintG = 0.06f,
+                highlightTintB = -0.07f
+            ),
+            swatchPrimaryHex = 0xFF10341F,
+            swatchAccentHex = 0xFFE8E04A
+        ),
+        FilterPreset(
+            id = "builtin_instant_fade",
+            name = "Instant Fade",
+            shortCode = "INST",
+            category = "Instant",
+            params = ColorGradeParams(
+                exposure = 0.16f,
+                contrast = -0.12f,
+                highlights = -0.08f,
+                shadows = 0.2f,
+                temperature = 0.1f,
+                tint = 0.04f,
+                saturation = -0.1f,
+                grain = 0.1f,
+                vignette = 0.3f,
+                fade = 0.2f,
+                shadowTintG = 0.02f,
+                shadowTintB = 0.03f
+            ),
+            swatchPrimaryHex = 0xFF3B3426,
+            swatchAccentHex = 0xFFE9D9B5
+        ),
+        FilterPreset(
+            id = "builtin_matte_pastel",
+            name = "Matte Pastel",
+            shortCode = "MTPS",
+            category = "Instant",
+            params = ColorGradeParams(
+                exposure = 0.12f,
+                contrast = -0.16f,
+                highlights = -0.12f,
+                shadows = 0.24f,
+                temperature = 0.04f,
+                tint = 0.08f,
+                saturation = -0.04f,
+                vignette = 0.08f,
+                fade = 0.26f,
+                shadowTintR = 0.03f,
+                shadowTintB = 0.05f
+            ),
+            swatchPrimaryHex = 0xFF3E3440,
+            swatchAccentHex = 0xFFF2C6D8
+        ),
+        FilterPreset(
+            id = "builtin_dusk_cine",
+            name = "Dusk Cine",
+            shortCode = "DUSK",
+            category = "Cine",
+            params = ColorGradeParams(
+                exposure = -0.06f,
+                contrast = 0.2f,
+                highlights = -0.22f,
+                shadows = 0.04f,
+                temperature = -0.04f,
+                tint = 0.06f,
+                saturation = 0.06f,
+                grain = 0.1f,
+                vignette = 0.38f,
+                shadowTintR = -0.02f,
+                shadowTintB = 0.08f,
+                highlightTintR = 0.08f,
+                highlightTintG = 0.02f
+            ),
+            swatchPrimaryHex = 0xFF1B1A33,
+            swatchAccentHex = 0xFFE58C6A
+        ),
+        FilterPreset(
+            id = "builtin_super8_warm",
+            name = "Super 8 Warm",
+            shortCode = "S8WM",
+            category = "Vintage",
+            params = ColorGradeParams(
+                exposure = 0.08f,
+                contrast = -0.04f,
+                highlights = -0.12f,
+                shadows = 0.12f,
+                temperature = 0.34f,
+                tint = 0.04f,
+                saturation = -0.04f,
+                sharpness = 0.0f,
+                grain = 0.34f,
+                vignette = 0.4f,
+                fade = 0.12f
+            ),
+            swatchPrimaryHex = 0xFF40281A,
+            swatchAccentHex = 0xFFF0B25A
+        ),
+        FilterPreset(
+            id = "builtin_expired_98",
+            name = "Expired 1998",
+            shortCode = "EX98",
+            category = "Vintage",
+            params = ColorGradeParams(
+                exposure = 0.1f,
+                contrast = -0.08f,
+                highlights = -0.06f,
+                shadows = 0.18f,
+                temperature = -0.04f,
+                tint = -0.12f,
+                saturation = -0.06f,
+                grain = 0.28f,
+                vignette = 0.34f,
+                fade = 0.18f,
+                shadowTintG = 0.05f,
+                highlightTintR = 0.04f
+            ),
+            swatchPrimaryHex = 0xFF2E3A2A,
+            swatchAccentHex = 0xFFC8D27A
+        ),
+        FilterPreset(
+            id = "builtin_noir_hc",
+            name = "Noir High Contrast",
+            shortCode = "NOIR",
+            category = "Black and White",
+            params = ColorGradeParams(
+                contrast = 0.46f,
+                highlights = -0.06f,
+                shadows = -0.16f,
+                sharpness = 0.3f,
+                grain = 0.22f,
+                vignette = 0.4f,
+                monochrome = 1.0f
+            ),
+            swatchPrimaryHex = 0xFF0A0A0A,
+            swatchAccentHex = 0xFFF0F0F0
+        ),
+        FilterPreset(
+            id = "builtin_silver_soft",
+            name = "Silver Soft",
+            shortCode = "SLVR",
+            category = "Black and White",
+            params = ColorGradeParams(
+                exposure = 0.06f,
+                contrast = -0.02f,
+                highlights = -0.18f,
+                shadows = 0.2f,
+                sharpness = 0.1f,
+                grain = 0.12f,
+                vignette = 0.18f,
+                fade = 0.1f,
+                monochrome = 1.0f
+            ),
+            swatchPrimaryHex = 0xFF2A2A2C,
+            swatchAccentHex = 0xFFC9C9CC
+        ),
+        FilterPreset(
+            id = "builtin_sepia_tone",
+            name = "Sepia Tone",
+            shortCode = "SEPI",
+            category = "Black and White",
+            params = ColorGradeParams(
+                contrast = 0.1f,
+                highlights = -0.1f,
+                shadows = 0.08f,
+                grain = 0.14f,
+                vignette = 0.3f,
+                fade = 0.08f,
+                monochrome = 1.0f,
+                shadowTintR = 0.05f,
+                shadowTintG = 0.02f,
+                shadowTintB = -0.04f,
+                highlightTintR = 0.07f,
+                highlightTintG = 0.04f,
+                highlightTintB = -0.06f
+            ),
+            swatchPrimaryHex = 0xFF3A2A1A,
+            swatchAccentHex = 0xFFD8B88A
+        )
+    )
+
+    val list: List<FilterPreset> = base + extra
 
     fun findById(id: String): FilterPreset {
         return list.firstOrNull { it.id == id } ?: list.first()

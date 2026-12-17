@@ -1,5 +1,8 @@
 package com.example
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
+import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
@@ -58,7 +61,7 @@ private fun NimzzCameraApp(
     cameraViewModel: CameraViewModel = viewModel(),
     editorViewModel: PhotoEditorViewModel = viewModel()
 ) {
-    var destination by remember { mutableStateOf(AppDestination.CAMERA) }
+    var destination by rememberSaveable { mutableStateOf(AppDestination.GALLERY) }
     var editorInitialUri by remember { mutableStateOf<Uri?>(null) }
     var editorReturnsToGallery by remember { mutableStateOf(false) }
 
@@ -93,6 +96,7 @@ private fun NimzzCameraApp(
         ) {
             when (destination) {
                 AppDestination.CAMERA -> {
+                    BackHandler { destination = AppDestination.GALLERY }
                     CameraScreen(
                         viewModel = cameraViewModel,
                         onOpenGallery = { destination = AppDestination.GALLERY }
@@ -101,7 +105,9 @@ private fun NimzzCameraApp(
 
                 AppDestination.GALLERY -> {
                     GalleryScreen(
-                        onBack = { destination = AppDestination.CAMERA },
+                        isHome = true,
+                        onBack = { (baseContext as? Activity)?.finish() },
+                        onOpenNimzzCamera = { destination = AppDestination.CAMERA },
                         onOpenEditor = { uri ->
                             editorInitialUri = uri
                             editorReturnsToGallery = true

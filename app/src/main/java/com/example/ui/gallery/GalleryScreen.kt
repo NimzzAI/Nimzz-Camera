@@ -2,20 +2,27 @@ package com.example.ui.gallery
 
 import android.app.Activity
 import android.app.RecoverableSecurityException
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.widget.MediaController
+import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,13 +54,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -62,10 +73,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.BatchExporter
+import com.example.data.CullStore
 import com.example.data.MediaItem
+import com.example.data.RecipeStore
+import com.example.data.SavedLook
 import com.example.data.MediaRepository
+import com.example.data.MediaScope
 import com.example.ui.components.MediaThumb
 import com.example.ui.theme.AnodizedSurface
 import com.example.ui.theme.FaIcon
@@ -84,32 +102,115 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private enum class LookAction { BATCH, HALF }
+
+private fun keyOf(item: MediaItem): String = "${item.isVideo}-${item.id}"
+
 @Composable
 fun GalleryScreen(
+    isHome: Boolean,
     onBack: () -> Unit,
     onOpenEditor: (Uri?) -> Unit,
+    onOpenNimzzCamera: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var mediaScope by rememberSaveable { mutableStateOf(MediaScope.PHONE) }
+    var phoneAccess by remember { mutableStateOf(MediaRepository.hasPhoneAccess(context)) }
     var items by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
     var pendingDelete by remember { mutableStateOf<MediaItem?>(null) }
     var retryDeleteUri by remember { mutableStateOf<Uri?>(null) }
+    var awaitingSince by rememberSaveable { mutableStateOf(0L) }
+    var banner by remember { mutableStateOf<MediaItem?>(null) }
+    var noCameraNotice by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val cull = remember { CullStore(context) }
+    var rejected by remember { mutableStateOf(cull.rejected()) }
+    var cullFilter by rememberSaveable { mutableIntStateOf(0) }
+    var looks by remember { mutableStateOf<List<SavedLook>>(emptyList()) }
+    var lookPicker by remember { mutableStateOf<LookAction?>(null) }
+    var working by remember { mutableStateOf<String?>(null) }
+
+    val visible = remember(items, rejected, cullFilter) {
+        when (cullFilter) {
+            1 -> items.filter { it.uri.toString() !in rejected }
+            2 -> items.filter { it.uri.toString() in rejected }
+            else -> items
+        }
+    }
+    val selectedItems = visible.filter { keyOf(it) in selected }
+
+    fun exitSelect() {
+        selecting = false
+        selected = emptySet()
+    }
+
+    fun toggleItem(item: MediaItem) {
+        val k = keyOf(item)
+        selected = if (k in selected) selected - k else selected + k
+        if (selected.isEmpty()) selecting = false
+    }
+
+    fun toast(text: String) {
+        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    }
 
     fun reload() {
         scope.launch {
-            val loaded = MediaRepository.loadAll(context)
+            val active = mediaScope
+            val loaded = if (active == MediaScope.PHONE && !phoneAccess) {
+                emptyList()
+            } else {
+                MediaRepository.loadAll(context, active)
+            }
             items = loaded
             loading = false
             viewerIndex = viewerIndex?.let { idx ->
                 if (loaded.isEmpty()) null else idx.coerceIn(0, loaded.size - 1)
             }
+            val since = awaitingSince
+            if (since > 0L && phoneAccess) {
+                val phoneItems = if (active == MediaScope.PHONE) {
+                    loaded
+                } else {
+                    MediaRepository.loadAll(context, MediaScope.PHONE)
+                }
+                val fresh = phoneItems.firstOrNull { it.takenAtMs >= since - 3000L }
+                if (fresh != null) banner = fresh
+                awaitingSince = 0L
+            }
         }
     }
 
-    LaunchedEffect(Unit) { reload() }
+    LaunchedEffect(mediaScope, phoneAccess) { reload() }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        phoneAccess = MediaRepository.hasPhoneAccess(context)
+        reload()
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        phoneAccess = MediaRepository.hasPhoneAccess(context)
+    }
+
+    val pickLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val type = context.contentResolver.getType(uri) ?: ""
+            if (type.startsWith("video")) {
+                openVideoExternally(context, uri)
+            } else {
+                onOpenEditor(uri)
+            }
+        }
+    }
 
     val deleteLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -147,8 +248,73 @@ fun GalleryScreen(
         }
     }
 
+    fun launchSystemCamera(video: Boolean) {
+        val action = if (video) {
+            MediaStore.INTENT_ACTION_VIDEO_CAMERA
+        } else {
+            MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA
+        }
+        val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        awaitingSince = System.currentTimeMillis()
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            awaitingSince = 0L
+            noCameraNotice = true
+            onOpenNimzzCamera()
+        }
+    }
+
+    fun openLookPicker(action: LookAction) {
+        scope.launch {
+            looks = RecipeStore(context).list()
+            lookPicker = action
+        }
+    }
+
+    fun runBatch(look: SavedLook) {
+        val uris = selectedItems.filter { !it.isVideo }.map { it.uri }
+        lookPicker = null
+        exitSelect()
+        if (uris.isEmpty()) return
+        scope.launch {
+            working = context.getString(R.string.batch_progress, 0, uris.size)
+            val ok = BatchExporter.exportAll(context, uris, look) { d, t ->
+                working = context.getString(R.string.batch_progress, d, t)
+            }
+            working = null
+            toast(context.getString(R.string.batch_done, ok))
+            reload()
+        }
+    }
+
+    fun runHalf(look: SavedLook?) {
+        val photos = selectedItems.filter { !it.isVideo }
+        lookPicker = null
+        if (photos.size != 2) return
+        exitSelect()
+        scope.launch {
+            working = context.getString(R.string.half_working)
+            val out = BatchExporter.halfFrame(context, photos[0].uri, photos[1].uri, look)
+            working = null
+            toast(context.getString(if (out != null) R.string.half_done else R.string.half_failed))
+            reload()
+        }
+    }
+
+    fun markSelected(reject: Boolean) {
+        cull.set(selectedItems.map { it.uri.toString() }, reject)
+        rejected = cull.rejected()
+        exitSelect()
+    }
+
     BackHandler {
-        if (viewerIndex != null) viewerIndex = null else onBack()
+        when {
+            working != null -> Unit
+            viewerIndex != null -> viewerIndex = null
+            selecting -> exitSelect()
+            else -> onBack()
+        }
     }
 
     Box(
@@ -157,17 +323,77 @@ fun GalleryScreen(
             .background(ObsidianBlack)
     ) {
         GalleryGrid(
-            items = items,
+            items = visible,
+            selecting = selecting,
+            selectedKeys = selected,
+            rejectedUris = rejected,
+            cullFilter = cullFilter,
+            onCullFilter = { cullFilter = it },
+            onToggleSelecting = { if (selecting) exitSelect() else selecting = true },
+            onToggleItem = { toggleItem(visible[it]) },
+            onLongPressItem = {
+                selecting = true
+                selected = selected + keyOf(visible[it])
+            },
             loading = loading,
+            isHome = isHome,
+            mediaScope = mediaScope,
+            phoneAccess = phoneAccess,
+            banner = banner,
+            onSelectScope = {
+                mediaScope = it
+                loading = true
+            },
+            onGrantAccess = { permissionLauncher.launch(MediaRepository.readPermissions()) },
             onBack = onBack,
             onOpenEditor = { onOpenEditor(null) },
-            onOpenItem = { viewerIndex = it }
+            onOpenItem = { viewerIndex = it },
+            onBannerAction = { item ->
+                banner = null
+                if (item.isVideo) {
+                    openVideoExternally(context, item.uri)
+                } else {
+                    onOpenEditor(item.uri)
+                }
+            },
+            onDismissBanner = { banner = null }
         )
 
+        if (selecting) {
+            SelectionBar(
+                count = selectedItems.size,
+                allRejected = selectedItems.isNotEmpty() && selectedItems.all { it.uri.toString() in rejected },
+                onApplyLook = {
+                    if (selectedItems.any { !it.isVideo }) openLookPicker(LookAction.BATCH)
+                },
+                onHalfFrame = {
+                    if (selectedItems.count { !it.isVideo } == 2) {
+                        openLookPicker(LookAction.HALF)
+                    } else {
+                        toast(context.getString(R.string.half_need_two))
+                    }
+                },
+                onToggleReject = { markSelected(!(selectedItems.isNotEmpty() && selectedItems.all { it.uri.toString() in rejected })) },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        } else {
+            HomeActionBar(
+                onPhoto = { launchSystemCamera(false) },
+                onVideo = { launchSystemCamera(true) },
+                onNimzzCamera = onOpenNimzzCamera,
+                onImport = {
+                    pickLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                    )
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+
         val index = viewerIndex
-        if (index != null && items.isNotEmpty()) {
+        if (index != null && visible.isNotEmpty()) {
             MediaViewer(
-                items = items,
+                items = visible,
                 startIndex = index,
                 onIndexChange = { viewerIndex = it },
                 onClose = { viewerIndex = null },
@@ -176,6 +402,79 @@ fun GalleryScreen(
                 onDelete = { pendingDelete = it }
             )
         }
+    }
+
+    working?.let { text ->
+        AlertDialog(
+            onDismissRequest = {},
+            containerColor = MatteChassis,
+            confirmButton = {},
+            text = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = OpticalWhite,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Text(text = text, style = MaterialTheme.typography.titleMedium, color = OpticalWhite)
+                }
+            }
+        )
+    }
+
+    lookPicker?.let { action ->
+        AlertDialog(
+            onDismissRequest = { lookPicker = null },
+            containerColor = MatteChassis,
+            title = { Text(stringResource(R.string.batch_pick_look), color = OpticalWhite) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (action == LookAction.HALF) {
+                        TextButton(onClick = { runHalf(null) }) {
+                            Text(stringResource(R.string.batch_no_look), color = SilverEngraving)
+                        }
+                    }
+                    if (looks.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.batch_no_looks),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MutedTitanium
+                        )
+                    }
+                    looks.forEach { look ->
+                        TextButton(onClick = { if (action == LookAction.BATCH) runBatch(look) else runHalf(look) }) {
+                            Text(look.name, color = TelemetryAmber)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { lookPicker = null }) {
+                    Text(stringResource(R.string.action_cancel), color = SilverEngraving)
+                }
+            }
+        )
+    }
+
+    if (noCameraNotice) {
+        AlertDialog(
+            onDismissRequest = { noCameraNotice = false },
+            containerColor = MatteChassis,
+            text = {
+                Text(
+                    text = stringResource(R.string.home_no_camera),
+                    color = SilverEngraving
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { noCameraNotice = false }) {
+                    Text(stringResource(R.string.action_done), color = OpticalWhite)
+                }
+            }
+        )
     }
 
     pendingDelete?.let { target ->
@@ -214,43 +513,76 @@ fun GalleryScreen(
     }
 }
 
+private fun openVideoExternally(context: Context, uri: Uri) {
+    val view = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "video/*")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        context.startActivity(view)
+    } catch (_: ActivityNotFoundException) {
+    }
+}
+
 @Composable
 private fun GalleryGrid(
     items: List<MediaItem>,
+    selecting: Boolean,
+    selectedKeys: Set<String>,
+    rejectedUris: Set<String>,
+    cullFilter: Int,
+    onCullFilter: (Int) -> Unit,
+    onToggleSelecting: () -> Unit,
+    onToggleItem: (Int) -> Unit,
+    onLongPressItem: (Int) -> Unit,
     loading: Boolean,
+    isHome: Boolean,
+    mediaScope: MediaScope,
+    phoneAccess: Boolean,
+    banner: MediaItem?,
+    onSelectScope: (MediaScope) -> Unit,
+    onGrantAccess: () -> Unit,
     onBack: () -> Unit,
     onOpenEditor: () -> Unit,
-    onOpenItem: (Int) -> Unit
+    onOpenItem: (Int) -> Unit,
+    onBannerAction: (MediaItem) -> Unit,
+    onDismissBanner: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(start = if (isHome) 20.dp else 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("gallery_back_button")
-                ) {
-                    Icon(
-                        painter = painterResource(FaIcon.ArrowLeft),
-                        contentDescription = stringResource(R.string.action_back),
-                        tint = OpticalWhite
-                    )
+                if (!isHome) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("gallery_back_button")
+                    ) {
+                        Icon(
+                            painter = painterResource(FaIcon.ArrowLeft),
+                            contentDescription = stringResource(R.string.action_back),
+                            tint = OpticalWhite
+                        )
+                    }
                 }
                 Column {
                     Text(
-                        text = stringResource(R.string.gallery_title),
-                        style = MaterialTheme.typography.titleMedium,
+                        text = if (selecting) {
+                            stringResource(R.string.home_selected_count, selectedKeys.size)
+                        } else {
+                            stringResource(if (isHome) R.string.home_title else R.string.gallery_title)
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
                         color = OpticalWhite
                     )
-                    if (items.isNotEmpty()) {
+                    if (items.isNotEmpty() && !selecting) {
                         val photos = items.count { !it.isVideo }
                         val videos = items.size - photos
                         Text(
@@ -260,6 +592,20 @@ private fun GalleryGrid(
                         )
                     }
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onToggleSelecting,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("gallery_select_button")
+            ) {
+                Icon(
+                    painter = painterResource(if (selecting) FaIcon.Check else FaIcon.SquareCheck),
+                    contentDescription = stringResource(if (selecting) R.string.action_done else R.string.action_select),
+                    tint = if (selecting) TelemetryAmber else SilverEngraving,
+                    modifier = Modifier.size(22.dp)
+                )
             }
             IconButton(
                 onClick = onOpenEditor,
@@ -274,10 +620,83 @@ private fun GalleryGrid(
                     modifier = Modifier.size(22.dp)
                 )
             }
+            }
+        }
+
+        ScopeSwitch(
+            selected = mediaScope,
+            onSelect = onSelectScope,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+
+        if (rejectedUris.isNotEmpty() || cullFilter != 0) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(R.string.cull_all, R.string.cull_kept, R.string.cull_rejected).forEachIndexed { i, res ->
+                    val active = cullFilter == i
+                    Text(
+                        text = stringResource(res),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (active) ObsidianBlack else SilverEngraving,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (active) OpticalWhite else AnodizedSurface)
+                            .clickable { onCullFilter(i) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        if (banner != null) {
+            NewMediaBanner(
+                item = banner,
+                onAction = { onBannerAction(banner) },
+                onDismiss = onDismissBanner,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
         }
 
         Box(modifier = Modifier.weight(1f)) {
             when {
+                mediaScope == MediaScope.PHONE && !phoneAccess -> Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(FaIcon.MobileScreen),
+                        contentDescription = null,
+                        tint = MutedTitanium,
+                        modifier = Modifier.size(40.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.home_permission_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = OpticalWhite
+                    )
+                    Text(
+                        text = stringResource(R.string.home_permission_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MutedTitanium
+                    )
+                    Text(
+                        text = stringResource(R.string.home_permission_grant),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ObsidianBlack,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(OpticalWhite)
+                            .clickable(onClick = onGrantAccess)
+                            .padding(horizontal = 22.dp, vertical = 10.dp)
+                            .testTag("home_grant_access")
+                    )
+                }
+
                 loading -> CircularProgressIndicator(
                     color = OpticalWhite,
                     strokeWidth = 2.dp,
@@ -303,7 +722,13 @@ private fun GalleryGrid(
                         color = OpticalWhite
                     )
                     Text(
-                        text = stringResource(R.string.gallery_empty_hint),
+                        text = stringResource(
+                            if (mediaScope == MediaScope.PHONE) {
+                                R.string.home_camera_hint
+                            } else {
+                                R.string.gallery_empty_hint
+                            }
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MutedTitanium
                     )
@@ -315,7 +740,7 @@ private fun GalleryGrid(
                         start = 2.dp,
                         end = 2.dp,
                         top = 2.dp,
-                        bottom = 24.dp
+                        bottom = 112.dp
                     ),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -324,16 +749,66 @@ private fun GalleryGrid(
                         .testTag("gallery_grid")
                 ) {
                     itemsIndexed(items, key = { _, it -> "${it.isVideo}-${it.id}" }) { index, item ->
+                        val isSelected = keyOf(item) in selectedKeys
+                        val isRejected = item.uri.toString() in rejectedUris
                         Box(
                             modifier = Modifier
                                 .aspectRatio(1f)
-                                .clickable { onOpenItem(index) }
+                                .pointerInput(selecting, index) {
+                                    detectTapGestures(
+                                        onTap = { if (selecting) onToggleItem(index) else onOpenItem(index) },
+                                        onLongPress = { onLongPressItem(index) }
+                                    )
+                                }
                         ) {
                             MediaThumb(
                                 uri = item.uri,
                                 isVideo = item.isVideo,
                                 modifier = Modifier.fillMaxSize()
                             )
+                            if (isRejected) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(ObsidianBlack.copy(alpha = 0.6f))
+                                )
+                                Icon(
+                                    painter = painterResource(FaIcon.Ban),
+                                    contentDescription = null,
+                                    tint = LeicaCrimson,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(22.dp)
+                                )
+                            }
+                            if (isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .border(3.dp, TelemetryAmber)
+                                )
+                            }
+                            if (selecting) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSelected) TelemetryAmber else ScrimDark)
+                                        .border(1.dp, OpticalWhite.copy(alpha = 0.8f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isSelected) {
+                                        Icon(
+                                            painter = painterResource(FaIcon.Check),
+                                            contentDescription = null,
+                                            tint = ObsidianBlack,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                    }
+                                }
+                            }
                             if (item.isVideo) {
                                 Row(
                                     modifier = Modifier
@@ -363,6 +838,281 @@ private fun GalleryGrid(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ScopeSwitch(
+    selected: MediaScope,
+    onSelect: (MediaScope) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(AnodizedSurface)
+            .padding(3.dp)
+    ) {
+        listOf(
+            MediaScope.PHONE to R.string.home_scope_phone,
+            MediaScope.NIMZZ to R.string.home_scope_nimzz
+        ).forEach { (value, label) ->
+            val active = selected == value
+            Text(
+                text = stringResource(label),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (active) ObsidianBlack else SilverEngraving,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (active) OpticalWhite else Color.Transparent)
+                    .clickable { onSelect(value) }
+                    .padding(horizontal = 18.dp, vertical = 8.dp)
+                    .testTag("home_scope_${value.name.lowercase()}")
+            )
+        }
+    }
+}
+
+@Composable
+private fun NewMediaBanner(
+    item: MediaItem,
+    onAction: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(AnodizedSurface)
+            .border(0.75.dp, TelemetryAmber.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        MediaThumb(
+            uri = item.uri,
+            isVideo = item.isVideo,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(10.dp))
+        )
+        Text(
+            text = stringResource(
+                if (item.isVideo) R.string.home_new_video else R.string.home_new_photo
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = OpticalWhite,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = stringResource(
+                if (item.isVideo) R.string.home_banner_open else R.string.home_banner_edit
+            ),
+            style = MaterialTheme.typography.labelLarge,
+            color = ObsidianBlack,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(TelemetryAmber)
+                .clickable(onClick = onAction)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag("home_banner_action")
+        )
+        IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+            Icon(
+                painter = painterResource(FaIcon.Xmark),
+                contentDescription = null,
+                tint = MutedTitanium,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeActionBar(
+    onPhoto: () -> Unit,
+    onVideo: () -> Unit,
+    onNimzzCamera: () -> Unit,
+    onImport: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color.Transparent, ObsidianBlack.copy(alpha = 0.92f), ObsidianBlack)
+                )
+            )
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(30.dp))
+                .background(MatteChassis)
+                .border(0.75.dp, HairlineTitanium, RoundedCornerShape(30.dp))
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            BarPill(
+                icon = FaIcon.Camera,
+                label = stringResource(R.string.home_action_photo),
+                filled = true,
+                onClick = onPhoto,
+                tag = "home_photo_button",
+                modifier = Modifier.weight(1.25f)
+            )
+            BarPill(
+                icon = FaIcon.Video,
+                label = stringResource(R.string.home_action_video),
+                filled = false,
+                onClick = onVideo,
+                tag = "home_video_button",
+                modifier = Modifier.weight(1.25f)
+            )
+            BarIcon(
+                icon = FaIcon.CameraRetro,
+                label = stringResource(R.string.home_action_nimzz_camera),
+                onClick = onNimzzCamera,
+                tag = "home_nimzz_camera_button",
+                modifier = Modifier.weight(1f)
+            )
+            BarIcon(
+                icon = FaIcon.FileImport,
+                label = stringResource(R.string.home_action_import),
+                onClick = onImport,
+                tag = "home_import_button",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectionBar(
+    count: Int,
+    allRejected: Boolean,
+    onApplyLook: () -> Unit,
+    onHalfFrame: () -> Unit,
+    onToggleReject: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color.Transparent, ObsidianBlack.copy(alpha = 0.92f), ObsidianBlack)
+                )
+            )
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(30.dp))
+                .background(MatteChassis)
+                .border(0.75.dp, HairlineTitanium, RoundedCornerShape(30.dp))
+                .padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            BarPill(
+                icon = FaIcon.WandMagicSparkles,
+                label = stringResource(R.string.batch_apply_look),
+                filled = count > 0,
+                onClick = onApplyLook,
+                tag = "selection_apply_look",
+                modifier = Modifier.weight(1.6f)
+            )
+            BarIcon(
+                icon = FaIcon.Clone,
+                label = stringResource(R.string.batch_half_frame),
+                onClick = onHalfFrame,
+                tag = "selection_half_frame",
+                modifier = Modifier.weight(1f)
+            )
+            BarIcon(
+                icon = if (allRejected) FaIcon.Eye else FaIcon.Ban,
+                label = stringResource(if (allRejected) R.string.cull_restore else R.string.cull_reject),
+                onClick = onToggleReject,
+                tag = "selection_cull",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BarPill(
+    icon: Int,
+    label: String,
+    filled: Boolean,
+    onClick: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier
+) {
+    val fg = if (filled) ObsidianBlack else OpticalWhite
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(if (filled) OpticalWhite else AnodizedSurface)
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = fg,
+            modifier = Modifier.padding(start = 8.dp),
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun BarIcon(
+    icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp)
+            .testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = label,
+            tint = SilverEngraving,
+            modifier = Modifier.size(19.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = SilverEngraving,
+            maxLines = 1
+        )
     }
 }
 

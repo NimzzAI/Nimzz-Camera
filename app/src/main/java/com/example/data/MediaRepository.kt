@@ -14,6 +14,8 @@ import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+enum class MediaScope { NIMZZ, PHONE }
+
 @Immutable
 data class MediaItem(
     val id: Long,
@@ -31,24 +33,51 @@ object MediaRepository {
 
     private const val ALBUM_NAME = "Nimzz Camera"
 
-    suspend fun loadAll(context: Context): List<MediaItem> = withContext(Dispatchers.IO) {
+    fun readPermissions(): Array<String> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(
+                android.Manifest.permission.READ_MEDIA_IMAGES,
+                android.Manifest.permission.READ_MEDIA_VIDEO
+            )
+        } else {
+            arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+    }
+
+    fun hasPhoneAccess(context: Context): Boolean {
+        return readPermissions().all {
+            androidx.core.content.ContextCompat.checkSelfPermission(context, it) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    suspend fun loadAll(
+        context: Context,
+        scope: MediaScope = MediaScope.NIMZZ
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
         val resolver = context.applicationContext.contentResolver
-        val images = queryImages(resolver)
-        val videos = queryVideos(resolver)
+        val images = queryImages(resolver, scope)
+        val videos = queryVideos(resolver, scope)
         (images + videos).sortedByDescending { it.takenAtMs }
     }
 
     suspend fun latest(context: Context): MediaItem? = loadAll(context).firstOrNull()
 
-    private fun albumSelection(): Pair<String, Array<String>> {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    private fun albumSelection(scope: MediaScope): Pair<String, Array<String>> {
+        return if (scope == MediaScope.PHONE) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?" to arrayOf("DCIM/%")
+            } else {
+                "${MediaStore.MediaColumns.DATA} LIKE ?" to arrayOf("%/DCIM/%")
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?" to arrayOf("%$ALBUM_NAME%")
         } else {
             "${MediaStore.MediaColumns.DATA} LIKE ?" to arrayOf("%/$ALBUM_NAME/%")
         }
     }
 
-    private fun queryImages(resolver: ContentResolver): List<MediaItem> {
+    private fun queryImages(resolver: ContentResolver, scope: MediaScope): List<MediaItem> {
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
             MediaStore.Images.Media.DISPLAY_NAME,
@@ -58,7 +87,7 @@ object MediaRepository {
             MediaStore.Images.Media.HEIGHT,
             MediaStore.Images.Media.SIZE
         )
-        val (selection, args) = albumSelection()
+        val (selection, args) = albumSelection(scope)
         val out = ArrayList<MediaItem>()
         try {
             resolver.query(
@@ -97,7 +126,7 @@ object MediaRepository {
         return out
     }
 
-    private fun queryVideos(resolver: ContentResolver): List<MediaItem> {
+    private fun queryVideos(resolver: ContentResolver, scope: MediaScope): List<MediaItem> {
         val projection = arrayOf(
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DISPLAY_NAME,
@@ -108,7 +137,7 @@ object MediaRepository {
             MediaStore.Video.Media.SIZE,
             MediaStore.Video.Media.DURATION
         )
-        val (selection, args) = albumSelection()
+        val (selection, args) = albumSelection(scope)
         val out = ArrayList<MediaItem>()
         try {
             resolver.query(

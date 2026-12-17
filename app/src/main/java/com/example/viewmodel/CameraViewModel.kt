@@ -51,7 +51,7 @@ data class CameraUiState(
     val manualFocusProgress: Float = 0f, // 0f = Infinity, 1f = Macro (min focus distance)
     val selectedResolution: ResolutionOption? = null,
     val selectedPhoneMode: PhoneMode? = null,
-    val stabilizerMode: StabilizerMode = StabilizerMode.GYRO,
+    val stabilizerMode: StabilizerMode = StabilizerMode.STANDARD,
     val selectedVideoQualityKey: String? = null,
     val stabilizerFlip: Boolean = false,
     val steadyShutter: Boolean = true,

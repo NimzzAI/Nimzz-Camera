@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "Nimzz Camera";
+"NSCameraUsageDescription" = "Nimzz Camera uses the system camera to take photos and videos that are saved to the Nimzz Camera album.";
+"NSMicrophoneUsageDescription" = "The microphone records sound while you shoot video with the system camera.";
+"NSPhotoLibraryAddUsageDescription" = "Nimzz Camera saves exported photos and videos to your library and the Nimzz Camera album.";
+"NSPhotoLibraryUsageDescription" = "Nimzz Camera shows your photos and videos so you can edit, export and share them. Originals are never modified.";
