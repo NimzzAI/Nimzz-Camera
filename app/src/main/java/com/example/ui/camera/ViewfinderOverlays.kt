@@ -20,22 +20,26 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,24 +58,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.camera.PhotoHistogramData
+import com.example.model.CaptureAspectRatio
 import com.example.model.CaptureMode
 import com.example.model.FlashMode
 import com.example.model.GridGuide
 import com.example.model.PhoneMode
+import com.example.model.SelfTimerOption
+import com.example.model.WhiteBalanceMode
 import com.example.model.formatDurationTimer
+import com.example.model.formatShutterSpeed
 import com.example.ui.components.NimzzBrushes
 import com.example.ui.theme.HairlineTitanium
 import com.example.ui.theme.LeicaCrimson
 import com.example.ui.theme.NimzzReadout
+import com.example.ui.theme.NimzzReadoutSmall
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.OpticalCyan
 import com.example.ui.theme.OpticalWhite
 import com.example.ui.theme.ScrimDark
 import com.example.ui.theme.SignalGreen
@@ -195,6 +215,7 @@ internal fun DrawScope.drawCornerBrackets(
 fun FocusReticleOverlay(
     focusPoint: Offset?,
     isManualMode: Boolean,
+    isLocked: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
@@ -204,7 +225,7 @@ fun FocusReticleOverlay(
         modifier = modifier
     ) {
         val pt = focusPoint ?: return@AnimatedVisibility
-        val accent = if (isManualMode) TelemetryAmber else OpticalWhite
+        val accent = if (isManualMode || isLocked) TelemetryAmber else OpticalWhite
         val lockScale = remember(pt) { Animatable(1.45f) }
         LaunchedEffect(pt) {
             lockScale.animateTo(
@@ -326,6 +347,8 @@ private fun HudDivider() {
 @Composable
 fun CameraTopHudBar(
     state: CameraUiState,
+    onToggleLivePhoto: () -> Unit,
+    onCycleTimer: () -> Unit,
     onCycleFlash: () -> Unit,
     onCycleGrid: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -336,7 +359,7 @@ fun CameraTopHudBar(
             .fillMaxWidth()
             .background(NimzzBrushes.topScrim)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 14.dp),
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -381,14 +404,14 @@ fun CameraTopHudBar(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(9.dp)
+                            .size(8.dp)
                             .clip(CircleShape)
                             .background(LeicaCrimson)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Nimzz",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         color = OpticalWhite
                     )
                 }
@@ -397,7 +420,23 @@ fun CameraTopHudBar(
 
         val telemetry = buildList<Pair<String, Color>> {
             if (state.captureMode == CaptureMode.PHOTO) {
-                add((state.selectedResolution?.shortLabel ?: "Auto") to SilverEngraving)
+                if (state.aspectRatio != CaptureAspectRatio.FULL) {
+                    add(state.aspectRatio.label to TelemetryAmber)
+                } else {
+                    add((state.selectedResolution?.shortLabel ?: "Auto") to SilverEngraving)
+                }
+                if (state.manualExposureEnabled) {
+                    add("ISO${state.manualIso}" to TelemetryAmber)
+                    add(formatShutterSpeed(state.manualShutterNs) to TelemetryAmber)
+                }
+                if (state.whiteBalanceMode != WhiteBalanceMode.AUTO) {
+                    val wbTag = if (state.whiteBalanceMode == WhiteBalanceMode.KELVIN) {
+                        "${state.whiteBalanceKelvin}K"
+                    } else {
+                        "WB"
+                    }
+                    add(wbTag to TelemetryAmber)
+                }
                 state.activePhoneMode?.let { mode ->
                     add(
                         when (mode) {
@@ -427,17 +466,17 @@ fun CameraTopHudBar(
                 .background(ScrimDark)
                 .border(0.75.dp, HairlineTitanium, CircleShape)
                 .clickable(enabled = !state.isRecordingVideo, onClick = onOpenSettings)
-                .padding(horizontal = 14.dp, vertical = 7.dp)
+                .padding(horizontal = 11.dp, vertical = 6.dp)
                 .semantics(mergeDescendants = true) {}
                 .testTag("telemetry_pill"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            telemetry.forEachIndexed { index, (label, color) ->
+            telemetry.take(3).forEachIndexed { index, (label, color) ->
                 if (index > 0) HudDivider()
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = color
                 )
             }
@@ -447,11 +486,53 @@ fun CameraTopHudBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.End
         ) {
+            if (state.captureMode == CaptureMode.PHOTO && !state.isRecordingVideo) {
+                IconButton(
+                    onClick = onToggleLivePhoto,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("live_photo_button")
+                ) {
+                    Icon(
+                        painter = painterResource(FaIcon.LivePhoto),
+                        contentDescription = stringResource(R.string.action_toggle_live_photo),
+                        tint = if (state.livePhotoEnabled && state.activePhoneMode == null) {
+                            TelemetryAmber
+                        } else {
+                            SilverEngraving
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onCycleTimer,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("timer_button")
+                ) {
+                    if (state.selfTimer == SelfTimerOption.OFF) {
+                        Icon(
+                            painter = painterResource(FaIcon.Clock),
+                            contentDescription = stringResource(R.string.action_toggle_timer),
+                            tint = SilverEngraving,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "${state.selfTimer.seconds}s",
+                            style = NimzzReadoutSmall,
+                            color = TelemetryAmber
+                        )
+                    }
+                }
+            }
+
             if (state.capabilities.hasFlashUnit) {
                 IconButton(
                     onClick = onCycleFlash,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .testTag("flash_button")
                 ) {
                     val flashIcon = when (state.flashMode) {
@@ -464,7 +545,7 @@ fun CameraTopHudBar(
                         painter = painterResource(flashIcon),
                         contentDescription = stringResource(R.string.action_toggle_flash),
                         tint = if (state.flashMode == FlashMode.OFF) SilverEngraving else TelemetryAmber,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -473,7 +554,7 @@ fun CameraTopHudBar(
                 IconButton(
                     onClick = onCycleGrid,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .testTag("grid_button")
                 ) {
                     Icon(
@@ -482,7 +563,7 @@ fun CameraTopHudBar(
                         ),
                         contentDescription = stringResource(R.string.action_toggle_grid),
                         tint = if (state.gridGuide == GridGuide.OFF) SilverEngraving else OpticalWhite,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
@@ -490,17 +571,305 @@ fun CameraTopHudBar(
                     onClick = onOpenSettings,
                     enabled = !state.isRecordingVideo,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .testTag("settings_button")
                 ) {
                     Icon(
                         painter = painterResource(FaIcon.Sliders),
                         contentDescription = stringResource(R.string.action_camera_settings),
                         tint = if (state.isRecordingVideo) HairlineTitanium else OpticalWhite,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun AspectRatioMaskOverlay(
+    aspectRatio: CaptureAspectRatio,
+    modifier: Modifier = Modifier
+) {
+    if (aspectRatio == CaptureAspectRatio.FULL || aspectRatio.targetRatio <= 0f) return
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        val isPortrait = h > w
+        val desiredRatio = if (isPortrait) 1f / aspectRatio.targetRatio else aspectRatio.targetRatio
+        val currentRatio = w / h
+        val maskColor = ObsidianBlack.copy(alpha = 0.72f)
+        val borderColor = OpticalWhite.copy(alpha = 0.35f)
+        val stroke = 1.dp.toPx()
+
+        if (currentRatio > desiredRatio + 0.01f) {
+            val targetW = h * desiredRatio
+            val bar = (w - targetW) / 2f
+            drawRect(maskColor, Offset.Zero, Size(bar, h))
+            drawRect(maskColor, Offset(w - bar, 0f), Size(bar, h))
+            drawLine(borderColor, Offset(bar, 0f), Offset(bar, h), stroke)
+            drawLine(borderColor, Offset(w - bar, 0f), Offset(w - bar, h), stroke)
+        } else if (currentRatio < desiredRatio - 0.01f) {
+            val targetH = w / desiredRatio
+            val bar = (h - targetH) / 2f
+            drawRect(maskColor, Offset.Zero, Size(w, bar))
+            drawRect(maskColor, Offset(0f, h - bar), Size(w, bar))
+            drawLine(borderColor, Offset(0f, bar), Offset(w, bar), stroke)
+            drawLine(borderColor, Offset(0f, h - bar), Offset(w, h - bar), stroke)
+        }
+    }
+}
+
+@Composable
+fun ViewfinderAssistBitmapOverlay(
+    bitmap: ImageBitmap?,
+    modifier: Modifier = Modifier
+) {
+    if (bitmap == null) return
+    Image(
+        bitmap = bitmap,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier.fillMaxSize()
+    )
+}
+
+@Composable
+fun LiveHistogramOverlay(
+    data: PhotoHistogramData?,
+    modifier: Modifier = Modifier
+) {
+    if (data == null) return
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(ScrimDark)
+            .border(0.75.dp, HairlineTitanium, RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .testTag("live_histogram_overlay"),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        RgbHistogramGraph(
+            data = data,
+            modifier = Modifier
+                .width(126.dp)
+                .height(44.dp)
+        )
+        Row(
+            modifier = Modifier.width(126.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = String.format("SH %.0f%%", data.shadowClipPercent),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = if (data.shadowClipPercent > 5f) OpticalCyan else SilverEngraving
+            )
+            Text(
+                text = String.format("HI %.0f%%", data.highlightClipPercent),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                color = if (data.highlightClipPercent > 3f) TelemetryAmber else SilverEngraving
+            )
+        }
+    }
+}
+
+@Composable
+fun RgbHistogramGraph(
+    data: PhotoHistogramData,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 2f || h <= 2f) return@Canvas
+
+        // Quarter grid lines
+        val gridColor = HairlineTitanium.copy(alpha = 0.45f)
+        for (i in 1..3) {
+            val x = w * (i / 4f)
+            drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = 0.75.dp.toPx())
+        }
+
+        fun drawChannel(values: FloatArray, fillColor: Color, strokeColor: Color) {
+            val n = values.size
+            if (n < 2) return
+            val step = w / (n - 1).toFloat()
+            val fillPath = Path().apply {
+                moveTo(0f, h)
+                for (i in 0 until n) {
+                    val x = i * step
+                    val y = h - (values[i].coerceIn(0f, 1f) * h)
+                    lineTo(x, y)
+                }
+                lineTo(w, h)
+                close()
+            }
+            drawPath(fillPath, color = fillColor)
+            val linePath = Path().apply {
+                for (i in 0 until n) {
+                    val x = i * step
+                    val y = h - (values[i].coerceIn(0f, 1f) * h)
+                    if (i == 0) moveTo(x, y) else lineTo(x, y)
+                }
+            }
+            drawPath(
+                linePath,
+                color = strokeColor,
+                style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round)
+            )
+        }
+
+        drawChannel(data.r, Color(0x44FF4D4D), Color(0xCCFF5A5A))
+        drawChannel(data.g, Color(0x444DFF88), Color(0xCC5FD38D))
+        drawChannel(data.b, Color(0x4456A8D8), Color(0xCC56A8D8))
+        drawChannel(data.luma, OpticalWhite.copy(alpha = 0.14f), OpticalWhite.copy(alpha = 0.85f))
+    }
+}
+
+@Composable
+fun LiveCapturingBadge(modifier: Modifier = Modifier) {
+    val pulse = rememberInfiniteTransition(label = "live_cap_pulse")
+    val alpha by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 420),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "live_cap_alpha"
+    )
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(TelemetryAmber)
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .testTag("live_capturing_badge"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            painter = painterResource(FaIcon.LivePhoto),
+            contentDescription = null,
+            tint = ObsidianBlack,
+            modifier = Modifier
+                .size(13.dp)
+                .alpha(alpha)
+        )
+        Text(
+            text = stringResource(R.string.live_photo_label),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = ObsidianBlack
+        )
+    }
+}
+
+@Composable
+fun AeAfLockBadge(
+    onUnlock: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(TelemetryAmber)
+            .clickable(onClick = onUnlock)
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .testTag("ae_af_lock_badge"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            painter = painterResource(FaIcon.Lock),
+            contentDescription = null,
+            tint = ObsidianBlack,
+            modifier = Modifier.size(11.dp)
+        )
+        Text(
+            text = stringResource(R.string.ae_af_lock),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = ObsidianBlack
+        )
+    }
+}
+
+@Composable
+fun IntervalometerStatusPill(
+    shotsTaken: Int,
+    totalShots: Int,
+    intervalSeconds: Int,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val targetLabel = if (totalShots <= 0) stringResource(R.string.interval_unlimited) else totalShots.toString()
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(ScrimDark)
+            .border(1.dp, TelemetryAmber.copy(alpha = 0.8f), CircleShape)
+            .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp)
+            .testTag("intervalometer_pill"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(TelemetryAmber)
+        )
+        Text(
+            text = "${stringResource(R.string.interval_progress, shotsTaken, targetLabel)} • ${intervalSeconds}s",
+            style = NimzzReadoutSmall,
+            color = OpticalWhite
+        )
+        Text(
+            text = stringResource(R.string.interval_stop),
+            style = MaterialTheme.typography.labelSmall,
+            color = ObsidianBlack,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(LeicaCrimson)
+                .clickable(onClick = onStop)
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+fun CountdownTimerOverlay(
+    secondsRemaining: Int,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (secondsRemaining <= 0) return
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .clickable(onClick = onCancel)
+            .testTag("countdown_overlay"),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = secondsRemaining.toString(),
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 96.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = OpticalWhite.copy(alpha = 0.92f)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.timer_cancel),
+                style = MaterialTheme.typography.labelMedium,
+                color = SilverEngraving,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(ScrimDark)
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            )
         }
     }
 }

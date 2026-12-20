@@ -2,7 +2,9 @@ package com.example.camera
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.RggbChannelVector
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -19,6 +21,7 @@ import androidx.camera.core.Camera
 import androidx.camera.core.CameraEffect
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -51,15 +54,20 @@ import com.example.filter.GyroStabilizer
 import com.example.filter.GpuPhotoRenderer
 import com.example.filter.MediaStorageHelper
 import com.example.model.CameraCapabilities
+import com.example.model.CaptureAspectRatio
 import com.example.model.CaptureMode
 import com.example.model.ColorGradeParams
 import com.example.model.FlashMode
+import com.example.model.FocusPeakingColor
 import com.example.model.FpsOption
 import com.example.model.PhoneMode
 import com.example.model.VideoQualityOption
 import com.example.model.ResolutionOption
+import com.example.model.WhiteBalanceMode
+import com.example.model.kelvinToRggbGains
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -85,7 +93,8 @@ private data class SessionBindConfig(
     val useLegacyGlEffect: Boolean,
     val phoneMode: PhoneMode?,
     val softStabilizer: Boolean,
-    val videoQualityKey: String?
+    val videoQualityKey: String?,
+    val bindImageAnalysis: Boolean
 )
 
 /**
@@ -102,25 +111,34 @@ class NimzzCameraController(private val appContext: Context) {
     private var previewUseCase: Preview? = null
     private var imageCaptureUseCase: ImageCapture? = null
     private var videoCaptureUseCase: VideoCapture<Recorder>? = null
+    private var imageAnalysisUseCase: ImageAnalysis? = null
     private var activeRecording: Recording? = null
     private var zoomObserver: Observer<ZoomState>? = null
 
     private var surfaceProcessor: GlCameraSurfaceProcessor? = null
     private var legacyGlEffectFailed = false
     private var lastBoundConfig: SessionBindConfig? = null
-    private var manualFocusCurrentlyApplied = false
+    private var manualOptionsCurrentlyApplied = false
     private var extensionsManager: ExtensionsManager? = null
     private var extensionsUnavailable = false
     private var softStabilizerFailed = false
     private var processorFiltersEnabled = true
     private var wantMotionSensor = false
+    private var wantLivePhotoRecorder = false
+    private var livePhotoAudioFlag = false
     private var observedOwner: LifecycleOwner? = null
     private val gyroStabilizer = GyroStabilizer(appContext)
+    private val livePhotoRecorder = LivePhotoRecorder(appContext)
+    private val viewfinderAnalyzer = ViewfinderAnalyzer()
+
+    @Volatile
+    private var onTelemetryCallback: ((ViewfinderTelemetry) -> Unit)? = null
 
     // Cache inspected capabilities per camera ID so hardware probing runs once per lens.
     private val capabilitiesCache = HashMap<String, CameraCapabilities>()
 
     private val captureExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val mainExecutor: Executor = ContextCompat.getMainExecutor(appContext)
 
     @Volatile
@@ -134,6 +152,20 @@ class NimzzCameraController(private val appContext: Context) {
         if (processorFiltersEnabled) {
             surfaceProcessor?.activeParams = params
         }
+    }
+
+    fun updateViewfinderAssists(
+        histogramEnabled: Boolean,
+        zebraEnabled: Boolean,
+        focusPeakingEnabled: Boolean,
+        focusPeakingColor: FocusPeakingColor,
+        onTelemetry: (ViewfinderTelemetry) -> Unit
+    ) {
+        viewfinderAnalyzer.histogramEnabled = histogramEnabled
+        viewfinderAnalyzer.zebraEnabled = zebraEnabled
+        viewfinderAnalyzer.focusPeakingEnabled = focusPeakingEnabled
+        viewfinderAnalyzer.focusPeakingColor = focusPeakingColor
+        onTelemetryCallback = onTelemetry
     }
 
     @OptIn(ExperimentalCamera2Interop::class)
@@ -152,6 +184,9 @@ class NimzzCameraController(private val appContext: Context) {
         softStabilizerEnabled: Boolean,
         stabilizerFlipDirection: Boolean,
         steadyShutterEnabled: Boolean,
+        livePhotoEnabled: Boolean,
+        livePhotoAudioEnabled: Boolean,
+        needsAnalysisOverlay: Boolean,
         onCapabilitiesDetected: (CameraCapabilities) -> Unit,
         onZoomChanged: (Float) -> Unit,
         onError: (String) -> Unit
@@ -230,12 +265,21 @@ class NimzzCameraController(private val appContext: Context) {
                     videoStabilizationEnabled &&
                     !effectiveSoftStab
 
+            val effectiveLivePhoto = livePhotoEnabled &&
+                captureMode == CaptureMode.PHOTO &&
+                effectivePhoneMode == null
+
+            val bindImageAnalysis = effectivePhoneMode == null &&
+                (effectiveLivePhoto || (needsAnalysisOverlay && captureMode == CaptureMode.PHOTO))
+
             applyMotionSensors(
                 lifecycleOwner = lifecycleOwner,
                 capabilities = capabilities,
                 flip = stabilizerFlipDirection,
                 wanted = effectiveSoftStab ||
-                    (steadyShutterEnabled && captureMode == CaptureMode.PHOTO)
+                    (steadyShutterEnabled && captureMode == CaptureMode.PHOTO),
+                wantLivePhoto = effectiveLivePhoto,
+                liveAudio = livePhotoAudioEnabled
             )
 
             // On API 33+, AGSL RenderEffect handles live GPU preview directly on PreviewView.
@@ -255,7 +299,8 @@ class NimzzCameraController(private val appContext: Context) {
                 useLegacyGlEffect = useLegacyGlEffect,
                 phoneMode = effectivePhoneMode,
                 softStabilizer = effectiveSoftStab,
-                videoQualityKey = if (captureMode == CaptureMode.VIDEO) effectiveVideoQuality?.key else null
+                videoQualityKey = if (captureMode == CaptureMode.VIDEO) effectiveVideoQuality?.key else null,
+                bindImageAnalysis = bindImageAnalysis
             )
 
             // Skip redundant rebind when active session already matches desired config.
@@ -281,6 +326,7 @@ class NimzzCameraController(private val appContext: Context) {
                 extensionsManager = extManager,
                 softStabilizer = effectiveSoftStab,
                 videoQuality = effectiveVideoQuality,
+                bindImageAnalysis = bindImageAnalysis,
                 onZoomChanged = onZoomChanged
             )
 
@@ -316,6 +362,7 @@ class NimzzCameraController(private val appContext: Context) {
                 extensionsManager = null,
                 softStabilizer = false,
                 videoQuality = null,
+                bindImageAnalysis = false,
                 onZoomChanged = onZoomChanged
             )
             if (fallbackBound) {
@@ -327,7 +374,8 @@ class NimzzCameraController(private val appContext: Context) {
                     useLegacyGlEffect = false,
                     phoneMode = null,
                     softStabilizer = false,
-                    videoQualityKey = null
+                    videoQualityKey = null,
+                    bindImageAnalysis = false
                 )
                 if (effectivePhoneMode != null) {
                     onError("This phone mode could not start. Using the standard camera.")
@@ -357,6 +405,7 @@ class NimzzCameraController(private val appContext: Context) {
         extensionsManager: ExtensionsManager?,
         softStabilizer: Boolean,
         videoQuality: VideoQualityOption?,
+        bindImageAnalysis: Boolean,
         onZoomChanged: (Float) -> Unit
     ): Boolean {
         return try {
@@ -434,8 +483,46 @@ class NimzzCameraController(private val appContext: Context) {
                 val imageCapture = imageBuilder.build()
                 imageCaptureUseCase = imageCapture
                 useCaseGroupBuilder.addUseCase(imageCapture)
+
+                if (bindImageAnalysis) {
+                    val analysisSelector = ResolutionSelector.Builder()
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                Size(960, 720),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                            )
+                        )
+                        .build()
+                    val analysis = ImageAnalysis.Builder()
+                        .setResolutionSelector(analysisSelector)
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+                        .build()
+                    analysis.setAnalyzer(analysisExecutor) { proxy ->
+                        try {
+                            val mirror = currentLensFacing == CameraSelector.LENS_FACING_FRONT
+                            if (wantLivePhotoRecorder) {
+                                livePhotoRecorder.offerFrame(proxy, mirror)
+                            }
+                            if (viewfinderAnalyzer.isAnyAssistActive) {
+                                viewfinderAnalyzer.analyze(proxy, mirror) { telemetry ->
+                                    mainExecutor.execute {
+                                        onTelemetryCallback?.invoke(telemetry)
+                                    }
+                                }
+                            }
+                        } finally {
+                            proxy.close()
+                        }
+                    }
+                    imageAnalysisUseCase = analysis
+                    useCaseGroupBuilder.addUseCase(analysis)
+                } else {
+                    imageAnalysisUseCase = null
+                }
             } else {
                 imageCaptureUseCase = null
+                imageAnalysisUseCase = null
                 if (capabilities.supportsVideoRecording) {
                     val targetQuality = when (videoQuality?.key) {
                         "UHD" -> Quality.UHD
@@ -489,7 +576,7 @@ class NimzzCameraController(private val appContext: Context) {
                 useCaseGroupBuilder.build()
             )
             activeCamera = camera
-            manualFocusCurrentlyApplied = false
+            manualOptionsCurrentlyApplied = false
 
             if (capabilities.hasFlashUnit) {
                 camera.cameraControl.enableTorch(flashMode == FlashMode.TORCH)
@@ -512,26 +599,39 @@ class NimzzCameraController(private val appContext: Context) {
         lifecycleOwner: LifecycleOwner,
         capabilities: CameraCapabilities,
         flip: Boolean,
-        wanted: Boolean
+        wanted: Boolean,
+        wantLivePhoto: Boolean,
+        liveAudio: Boolean
     ) {
         gyroStabilizer.focalLengthMm = capabilities.focalLengthMm
         gyroStabilizer.sensorWidthMm = capabilities.sensorWidthMm
         gyroStabilizer.sensorOrientation = capabilities.sensorOrientation
         gyroStabilizer.flipDirection = flip
         wantMotionSensor = wanted
+        val audioChanged = livePhotoAudioFlag != liveAudio
+        wantLivePhotoRecorder = wantLivePhoto
+        livePhotoAudioFlag = liveAudio
         if (observedOwner !== lifecycleOwner) {
             observedOwner = lifecycleOwner
             lifecycleOwner.lifecycle.addObserver(object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
                     if (wantMotionSensor) gyroStabilizer.start()
+                    if (wantLivePhotoRecorder) livePhotoRecorder.start(livePhotoAudioFlag)
                 }
 
                 override fun onStop(owner: LifecycleOwner) {
                     gyroStabilizer.stop()
+                    livePhotoRecorder.stop()
                 }
             })
         }
         if (wanted) gyroStabilizer.start() else gyroStabilizer.stop()
+        if (wantLivePhoto) {
+            if (audioChanged) livePhotoRecorder.stop()
+            livePhotoRecorder.start(liveAudio)
+        } else {
+            livePhotoRecorder.stop()
+        }
     }
 
     private fun withExtensions(
@@ -652,41 +752,96 @@ class NimzzCameraController(private val appContext: Context) {
     }
 
     @OptIn(ExperimentalCamera2Interop::class)
-    fun setManualFocus(enabled: Boolean, focusDistanceDiopters: Float) {
+    fun applyManualControls(
+        manualFocusEnabled: Boolean,
+        focusDistanceDiopters: Float,
+        manualExposureEnabled: Boolean,
+        iso: Int,
+        exposureTimeNs: Long,
+        whiteBalanceMode: WhiteBalanceMode,
+        whiteBalanceKelvin: Int
+    ) {
         val camera = activeCamera ?: return
-        if (!enabled && !manualFocusCurrentlyApplied) return
+        val anyManual = manualFocusEnabled || manualExposureEnabled || whiteBalanceMode != WhiteBalanceMode.AUTO
+        if (!anyManual && !manualOptionsCurrentlyApplied) return
+
         runCatching {
             val c2Control = Camera2CameraControl.from(camera.cameraControl)
-            val options = if (enabled) {
-                CaptureRequestOptions.Builder()
-                    .setCaptureRequestOption(
-                        CaptureRequest.CONTROL_AF_MODE,
-                        CaptureRequest.CONTROL_AF_MODE_OFF
-                    )
-                    .setCaptureRequestOption(
-                        CaptureRequest.LENS_FOCUS_DISTANCE,
-                        focusDistanceDiopters.coerceAtLeast(0f)
-                    )
-                    .build()
-            } else {
-                CaptureRequestOptions.Builder().build()
+            val builder = CaptureRequestOptions.Builder()
+
+            if (manualFocusEnabled) {
+                builder.setCaptureRequestOption(
+                    CaptureRequest.CONTROL_AF_MODE,
+                    CameraMetadata.CONTROL_AF_MODE_OFF
+                )
+                builder.setCaptureRequestOption(
+                    CaptureRequest.LENS_FOCUS_DISTANCE,
+                    focusDistanceDiopters.coerceAtLeast(0f)
+                )
             }
-            c2Control.setCaptureRequestOptions(options)
-            manualFocusCurrentlyApplied = enabled
+
+            if (manualExposureEnabled && exposureTimeNs > 0L && iso > 0) {
+                builder.setCaptureRequestOption(
+                    CaptureRequest.CONTROL_AE_MODE,
+                    CameraMetadata.CONTROL_AE_MODE_OFF
+                )
+                builder.setCaptureRequestOption(
+                    CaptureRequest.SENSOR_SENSITIVITY,
+                    iso
+                )
+                builder.setCaptureRequestOption(
+                    CaptureRequest.SENSOR_EXPOSURE_TIME,
+                    exposureTimeNs
+                )
+            }
+
+            when (whiteBalanceMode) {
+                WhiteBalanceMode.AUTO -> Unit
+                WhiteBalanceMode.DAYLIGHT -> builder.setCaptureRequestOption(
+                    CaptureRequest.CONTROL_AWB_MODE,
+                    CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT
+                )
+                WhiteBalanceMode.CLOUDY -> builder.setCaptureRequestOption(
+                    CaptureRequest.CONTROL_AWB_MODE,
+                    CameraMetadata.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT
+                )
+                WhiteBalanceMode.TUNGSTEN -> builder.setCaptureRequestOption(
+                    CaptureRequest.CONTROL_AWB_MODE,
+                    CameraMetadata.CONTROL_AWB_MODE_INCANDESCENT
+                )
+                WhiteBalanceMode.FLUORESCENT -> builder.setCaptureRequestOption(
+                    CaptureRequest.CONTROL_AWB_MODE,
+                    CameraMetadata.CONTROL_AWB_MODE_FLUORESCENT
+                )
+                WhiteBalanceMode.SHADE -> builder.setCaptureRequestOption(
+                    CaptureRequest.CONTROL_AWB_MODE,
+                    CameraMetadata.CONTROL_AWB_MODE_SHADE
+                )
+                WhiteBalanceMode.KELVIN -> {
+                    val gains = kelvinToRggbGains(whiteBalanceKelvin)
+                    builder.setCaptureRequestOption(
+                        CaptureRequest.CONTROL_AWB_MODE,
+                        CameraMetadata.CONTROL_AWB_MODE_OFF
+                    )
+                    builder.setCaptureRequestOption(
+                        CaptureRequest.COLOR_CORRECTION_MODE,
+                        CameraMetadata.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX
+                    )
+                    builder.setCaptureRequestOption(
+                        CaptureRequest.COLOR_CORRECTION_GAINS,
+                        RggbChannelVector(gains[0], gains[1], gains[2], gains[3])
+                    )
+                }
+            }
+
+            c2Control.setCaptureRequestOptions(builder.build())
+            manualOptionsCurrentlyApplied = anyManual
         }
     }
 
     @OptIn(ExperimentalCamera2Interop::class)
     fun tapToFocus(meteringPoint: MeteringPoint) {
         val camera = activeCamera ?: return
-        if (manualFocusCurrentlyApplied) {
-            runCatching {
-                Camera2CameraControl.from(camera.cameraControl)
-                    .setCaptureRequestOptions(CaptureRequestOptions.Builder().build())
-            }
-            manualFocusCurrentlyApplied = false
-        }
-
         val action = FocusMeteringAction.Builder(
             meteringPoint,
             FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
@@ -698,11 +853,34 @@ class NimzzCameraController(private val appContext: Context) {
         }
     }
 
+    fun lockFocusAndExposure(meteringPoint: MeteringPoint) {
+        val camera = activeCamera ?: return
+        val action = FocusMeteringAction.Builder(
+            meteringPoint,
+            FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+        )
+            .disableAutoCancel()
+            .build()
+        runCatching {
+            camera.cameraControl.startFocusAndMetering(action)
+        }
+    }
+
+    fun unlockFocusAndExposure() {
+        val camera = activeCamera ?: return
+        runCatching {
+            camera.cameraControl.cancelFocusAndMetering()
+        }
+    }
+
     fun capturePhoto(
         scope: CoroutineScope,
         params: ColorGradeParams,
         steadyShutter: Boolean,
-        onSaved: (Uri) -> Unit,
+        aspectRatio: CaptureAspectRatio = CaptureAspectRatio.FULL,
+        livePhotoEnabled: Boolean = false,
+        onLiveCapturingChanged: (Boolean) -> Unit = {},
+        onSaved: (Uri, Boolean) -> Unit,
         onError: (String) -> Unit
     ) {
         val imageCapture = imageCaptureUseCase
@@ -712,79 +890,131 @@ class NimzzCameraController(private val appContext: Context) {
         }
 
         val mirrorFront = currentLensFacing == CameraSelector.LENS_FACING_FRONT
-
         val maxPhotoDimension = MediaStorageHelper.safeMaxPhotoDimension(appContext)
+        val shouldCaptureLive = livePhotoEnabled && wantLivePhotoRecorder
 
-        val shoot: () -> Unit = { imageCapture.takePicture(
-            captureExecutor,
-            object : ImageCapture.OnImageCapturedCallback() {
-                override fun onCaptureSuccess(image: ImageProxy) {
-                    val jpegBytes = try {
-                        if (image.planes.isEmpty()) {
-                            null
-                        } else {
-                            val buffer = image.planes[0].buffer
-                            ByteArray(buffer.remaining()).also { buffer.get(it) }
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Failed to read captured image buffer", e)
-                        null
+        val shoot: () -> Unit = {
+            val shutterPtsUs = System.nanoTime() / 1000L
+            val liveClipDeferred = if (shouldCaptureLive) {
+                onLiveCapturingChanged(true)
+                scope.async(Dispatchers.IO) {
+                    try {
+                        livePhotoRecorder.captureClipAroundShutter(shutterPtsUs)
                     } finally {
-                        image.close()
-                    }
-
-                    if (jpegBytes == null) {
-                        scope.launch(Dispatchers.Main) {
-                            onError("Failed to read captured image data.")
+                        withContext(Dispatchers.Main) {
+                            onLiveCapturingChanged(false)
                         }
-                        return
                     }
+                }
+            } else {
+                null
+            }
 
-                    scope.launch(Dispatchers.IO) {
-                        val savedUri = if (params.isNeutral() && !mirrorFront) {
-                            MediaStorageHelper.saveRawJpegToGallery(appContext, jpegBytes)
-                        } else {
-                            val decoded = MediaStorageHelper.decodeJpegBytesOriented(
-                                jpegBytes = jpegBytes,
-                                maxDimension = maxPhotoDimension,
-                                mirrorHorizontally = mirrorFront
-                            )
-                            if (decoded == null) {
+            imageCapture.takePicture(
+                captureExecutor,
+                object : ImageCapture.OnImageCapturedCallback() {
+                    override fun onCaptureSuccess(image: ImageProxy) {
+                        val jpegBytes = try {
+                            if (image.planes.isEmpty()) {
                                 null
                             } else {
-                                val graded = if (params.isNeutral()) {
-                                    decoded
+                                val buffer = image.planes[0].buffer
+                                ByteArray(buffer.remaining()).also { buffer.get(it) }
+                            }
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Failed to read captured image buffer", e)
+                            null
+                        } finally {
+                            image.close()
+                        }
+
+                        if (jpegBytes == null) {
+                            liveClipDeferred?.cancel()
+                            scope.launch(Dispatchers.Main) {
+                                onLiveCapturingChanged(false)
+                                onError("Failed to read captured image data.")
+                            }
+                            return
+                        }
+
+                        scope.launch(Dispatchers.IO) {
+                            val needsBitmapProcessing = !params.isNeutral() ||
+                                mirrorFront ||
+                                aspectRatio != CaptureAspectRatio.FULL
+
+                            val processedStillBytes: ByteArray? = if (!needsBitmapProcessing) {
+                                jpegBytes
+                            } else {
+                                val decoded = MediaStorageHelper.decodeJpegBytesOriented(
+                                    jpegBytes = jpegBytes,
+                                    maxDimension = maxPhotoDimension,
+                                    mirrorHorizontally = mirrorFront
+                                )
+                                if (decoded == null) {
+                                    null
                                 } else {
-                                    GpuPhotoRenderer.renderBitmap(decoded, params, maxDimension = maxPhotoDimension).also {
-                                        if (it !== decoded) decoded.recycle()
+                                    val cropped = MediaStorageHelper.cropBitmapToAspectRatio(decoded, aspectRatio)
+                                    val graded = if (params.isNeutral()) {
+                                        cropped
+                                    } else {
+                                        GpuPhotoRenderer.renderBitmap(cropped, params, maxDimension = maxPhotoDimension).also {
+                                            if (it !== cropped) cropped.recycle()
+                                        }
+                                    }
+                                    try {
+                                        MediaStorageHelper.bitmapToJpegBytes(graded)
+                                    } finally {
+                                        graded.recycle()
                                     }
                                 }
-                                try {
-                                    MediaStorageHelper.saveBitmapToGallery(appContext, graded)
-                                } finally {
-                                    graded.recycle()
+                            }
+
+                            val liveClip = runCatching { liveClipDeferred?.await() }.getOrNull()
+                            val savedPair: Pair<Uri?, Boolean> = if (processedStillBytes == null) {
+                                null to false
+                            } else if (liveClip != null && liveClip.mp4Bytes.size >= 1024) {
+                                val motionBytes = MotionPhotoCodec.packMotionPhoto(
+                                    jpegBytes = processedStillBytes,
+                                    mp4Bytes = liveClip.mp4Bytes,
+                                    presentationTimestampUs = liveClip.presentationTimestampUs
+                                )
+                                val uri = MediaStorageHelper.saveRawJpegToGallery(
+                                    context = appContext,
+                                    jpegBytes = motionBytes,
+                                    prefix = "NIMZZ_LIVE"
+                                )
+                                uri to (uri != null)
+                            } else {
+                                val uri = MediaStorageHelper.saveRawJpegToGallery(
+                                    context = appContext,
+                                    jpegBytes = processedStillBytes,
+                                    prefix = "NIMZZ"
+                                )
+                                uri to false
+                            }
+
+                            withContext(Dispatchers.Main) {
+                                val savedUri = savedPair.first
+                                if (savedUri != null) {
+                                    onSaved(savedUri, savedPair.second)
+                                } else {
+                                    onError("Unable to save photograph to gallery.")
                                 }
                             }
                         }
+                    }
 
-                        withContext(Dispatchers.Main) {
-                            if (savedUri != null) {
-                                onSaved(savedUri)
-                            } else {
-                                onError("Unable to save photograph to gallery.")
-                            }
+                    override fun onError(exception: ImageCaptureException) {
+                        liveClipDeferred?.cancel()
+                        Log.e(TAG, "Photo capture error: ${exception.message}", exception)
+                        scope.launch(Dispatchers.Main) {
+                            onLiveCapturingChanged(false)
+                            onError("Capture failed: ${exception.localizedMessage ?: "sensor error"}")
                         }
                     }
                 }
-
-                override fun onError(exception: ImageCaptureException) {
-                    Log.e(TAG, "Photo capture error: ${exception.message}", exception)
-                    scope.launch(Dispatchers.Main) {
-                        onError("Capture failed: ${exception.localizedMessage ?: "sensor error"}")
-                    }
-                }
-            }
-        ) }
+            )
+        }
 
         if (steadyShutter && gyroStabilizer.isAvailable && wantMotionSensor) {
             scope.launch(Dispatchers.Main) {
@@ -856,6 +1086,7 @@ class NimzzCameraController(private val appContext: Context) {
         activeRecording = null
         detachZoomObserver()
         gyroStabilizer.stop()
+        livePhotoRecorder.stop()
         cameraProvider?.unbindAll()
         activeCamera = null
         lastBoundConfig = null
@@ -864,6 +1095,7 @@ class NimzzCameraController(private val appContext: Context) {
         extensionsUnavailable = false
         releaseSurfaceProcessor()
         captureExecutor.shutdown()
+        analysisExecutor.shutdown()
     }
 
     private fun mapFlashToImageCapture(mode: FlashMode): Int {

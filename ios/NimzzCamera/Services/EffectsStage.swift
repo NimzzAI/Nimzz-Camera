@@ -49,14 +49,24 @@ enum EffectsStage {
         var rng = SeededGenerator(seed: e.leakSeed)
         var accum = CIImage(color: CIColor.raw(0, 0, 0, 0)).cropped(to: extent)
         for i in 0..<3 {
-            let jitterX = (rng.next() - 0.5) * 0.5
-            let cx = CGFloat(min(max(e.leakPosition + (i == 0 ? 0 : jitterX), -0.1), 1.1)) * w
-            let cy = CGFloat(rng.next()) * h
-            let radius = longSide * CGFloat(0.28 + rng.next() * 0.35)
+            let jitterX: Double = (rng.next() - 0.5) * 0.5
+            let offsetX: Double = i == 0 ? 0 : jitterX
+            let posX: Double = min(max(e.leakPosition + offsetX, -0.1), 1.1)
+            let cx: CGFloat = CGFloat(posX) * w
+            let cy: CGFloat = CGFloat(rng.next()) * h
+            let radiusFactor: Double = 0.28 + rng.next() * 0.35
+            let radius: CGFloat = longSide * CGFloat(radiusFactor)
             let warmPick = rng.next() < e.leakWarmth
-            let col: (Double, Double, Double) = warmPick
-                ? (1.0, 0.35 + rng.next() * 0.25, 0.05 + rng.next() * 0.1)
-                : (0.15 + rng.next() * 0.2, 0.45 + rng.next() * 0.2, 1.0)
+            var col: (Double, Double, Double) = (1.0, 0.35, 0.05)
+            if warmPick {
+                let g: Double = 0.35 + rng.next() * 0.25
+                let b: Double = 0.05 + rng.next() * 0.1
+                col = (1.0, g, b)
+            } else {
+                let r: Double = 0.15 + rng.next() * 0.2
+                let g: Double = 0.45 + rng.next() * 0.2
+                col = (r, g, 1.0)
+            }
             let c0 = CIColor.raw(col.0, col.1, col.2, 1)
             let c1 = CIColor.raw(col.0, col.1, col.2, 0)
             let grad = CIFilter(name: "CIRadialGradient", parameters: [

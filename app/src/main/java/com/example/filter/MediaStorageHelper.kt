@@ -11,9 +11,13 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
+import com.example.model.CaptureAspectRatio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -183,14 +187,83 @@ object MediaStorageHelper {
         }
     }
 
-    fun buildVideoContentValues(): ContentValues {
-        val fileName = "${createDisplayName("NIMZZ_VID")}.mp4"
+    fun buildVideoContentValues(prefix: String = "NIMZZ_VID"): ContentValues {
+        val fileName = "${createDisplayName(prefix)}.mp4"
         return ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Nimzz Camera")
             }
+        }
+    }
+
+    fun cropBitmapToAspectRatio(bitmap: Bitmap, aspectRatio: CaptureAspectRatio): Bitmap {
+        if (aspectRatio == CaptureAspectRatio.FULL || aspectRatio.targetRatio <= 0f) return bitmap
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 0 || h <= 0) return bitmap
+        val isPortrait = h > w
+        val desiredRatio = if (isPortrait) 1f / aspectRatio.targetRatio else aspectRatio.targetRatio
+        val currentRatio = w.toFloat() / h.toFloat()
+        if (kotlin.math.abs(currentRatio - desiredRatio) < 0.015f) return bitmap
+
+        val (cropW, cropH) = if (currentRatio > desiredRatio) {
+            val newW = (h * desiredRatio).toInt().coerceIn(1, w)
+            newW to h
+        } else {
+            val newH = (w / desiredRatio).toInt().coerceIn(1, h)
+            w to newH
+        }
+        val x = ((w - cropW) / 2).coerceAtLeast(0)
+        val y = ((h - cropH) / 2).coerceAtLeast(0)
+        val cropped = Bitmap.createBitmap(bitmap, x, y, cropW, cropH)
+        if (cropped !== bitmap) bitmap.recycle()
+        return cropped
+    }
+
+    fun bitmapToJpegBytes(bitmap: Bitmap, jpegQuality: Int = 95): ByteArray {
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
+        return out.toByteArray()
+    }
+
+    suspend fun saveVideoFileToGallery(
+        context: Context,
+        sourceFile: File,
+        prefix: String = "NIMZZ_LIVE"
+    ): Uri? = withContext(Dispatchers.IO) {
+        if (!sourceFile.exists() || sourceFile.length() <= 0L) return@withContext null
+        val resolver = context.contentResolver
+        val values = buildVideoContentValues(prefix).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
+        }
+        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        } else {
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        }
+        val uri = resolver.insert(collection, values) ?: return@withContext null
+        try {
+            resolver.openOutputStream(uri)?.use { out ->
+                FileInputStream(sourceFile).use { input ->
+                    input.copyTo(out)
+                }
+            } ?: throw IllegalStateException("Unable to open output stream")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                resolver.update(
+                    uri,
+                    ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) },
+                    null,
+                    null
+                )
+            }
+            uri
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            null
         }
     }
 

@@ -242,7 +242,7 @@ Urutan render: geometri (CPU) lalu grading GPU lalu tahap GPU kedua (mixer, HSL,
 
 ### iOS
 
-Folder [`ios/`](ios/) berisi proyek SwiftUI terpisah (iOS 16+, Core Image). Proyek dibuat dengan XcodeGen dari `ios/project.yml`, dan workflow [`ios-build.yml`](.github/workflows/ios-build.yml) membangun IPA **tanpa tanda tangan** di runner macOS. IPA itu harus ditandatangani sendiri (misalnya lewat Sideloadly atau akun developer) sebelum bisa dipasang. Sumber iOS belum pernah dikompilasi di lingkungan pembuatnya, jadi log CI pertama bisa memuat error yang perlu diperbaiki.
+Folder [`ios/`](ios/) berisi proyek SwiftUI terpisah (iOS 16+, Core Image). Proyek dibuat dengan XcodeGen dari `ios/project.yml`, dan workflow [`ios-build.yml`](.github/workflows/ios-build.yml) membangun IPA **tanpa tanda tangan** di runner macOS. IPA itu harus ditandatangani sendiri (misalnya lewat Sideloadly atau akun developer) sebelum bisa dipasang. Sumber iOS belum pernah dikompilasi di lingkungan pembuatnya, jadi log CI pertama bisa memuat error yang perlu diperbaiki. Jika build gagal, ringkasan error Swift muncul di halaman ringkasan run (Summary) dan log lengkap diunggah sebagai artifact `ios-build-log`.
 
 The [`ios/`](ios/) folder holds a separate SwiftUI project (iOS 16+, Core Image) generated with XcodeGen from `ios/project.yml`. The [`ios-build.yml`](.github/workflows/ios-build.yml) workflow builds an **unsigned** IPA on a macOS runner; you must sign it yourself (Sideloadly, or a developer account) before installing. The iOS sources have never been compiled where they were written, so the first CI run may surface errors to fix.
 

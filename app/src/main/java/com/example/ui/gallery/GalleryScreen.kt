@@ -77,6 +77,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.camera.MotionPhotoCodec
 import com.example.data.BatchExporter
 import com.example.data.CullStore
 import com.example.data.MediaItem
@@ -84,6 +85,7 @@ import com.example.data.RecipeStore
 import com.example.data.SavedLook
 import com.example.data.MediaRepository
 import com.example.data.MediaScope
+import com.example.filter.MediaStorageHelper
 import com.example.ui.components.MediaThumb
 import com.example.ui.theme.AnodizedSurface
 import com.example.ui.theme.FaIcon
@@ -399,7 +401,11 @@ fun GalleryScreen(
                 onClose = { viewerIndex = null },
                 onShare = { shareItem(context, it) },
                 onEdit = { onOpenEditor(it.uri) },
-                onDelete = { pendingDelete = it }
+                onDelete = { pendingDelete = it },
+                onSavedNewMedia = { msg ->
+                    toast(msg)
+                    reload()
+                }
             )
         }
     }
@@ -832,6 +838,30 @@ private fun GalleryGrid(
                                         color = OpticalWhite
                                     )
                                 }
+                            } else if (item.isLivePhoto) {
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(5.dp)
+                                        .clip(CircleShape)
+                                        .background(ScrimDark)
+                                        .border(0.75.dp, TelemetryAmber.copy(alpha = 0.65f), CircleShape)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(FaIcon.LivePhoto),
+                                        contentDescription = null,
+                                        tint = TelemetryAmber,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.live_photo_label),
+                                        style = NimzzReadoutSmall,
+                                        color = OpticalWhite
+                                    )
+                                }
                             }
                         }
                     }
@@ -1124,20 +1154,38 @@ private fun MediaViewer(
     onClose: () -> Unit,
     onShare: (MediaItem) -> Unit,
     onEdit: (MediaItem) -> Unit,
-    onDelete: (MediaItem) -> Unit
+    onDelete: (MediaItem) -> Unit,
+    onSavedNewMedia: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(
         initialPage = startIndex.coerceIn(0, items.size - 1),
         pageCount = { items.size }
     )
     var playingId by remember { mutableStateOf<Long?>(null) }
+    var liveVideoByUri by remember { mutableStateOf<Map<String, java.io.File?>>(emptyMap()) }
+    var playingLiveUri by remember { mutableStateOf<String?>(null) }
+    var showExifSheet by remember { mutableStateOf(false) }
+    var framePickerFile by remember { mutableStateOf<java.io.File?>(null) }
 
     LaunchedEffect(pagerState.currentPage) {
         playingId = null
+        playingLiveUri = null
         onIndexChange(pagerState.currentPage)
     }
 
     val current = items[pagerState.currentPage.coerceIn(0, items.size - 1)]
+    val currentUriKey = current.uri.toString()
+    val currentLiveFile = liveVideoByUri[currentUriKey]
+
+    // Detect & extract embedded Live/Motion Photo video asynchronously for any photo (Nimzz, Vivo, Pixel, Samsung)
+    LaunchedEffect(currentUriKey, current.isVideo) {
+        if (!current.isVideo && !liveVideoByUri.containsKey(currentUriKey)) {
+            val extracted = MotionPhotoCodec.extractVideoToCache(context, current.uri)
+            liveVideoByUri = liveVideoByUri + (currentUriKey to extracted?.videoFile)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -1151,8 +1199,32 @@ private fun MediaViewer(
             key = { items[it].let { m -> "${m.isVideo}-${m.id}" } }
         ) { page ->
             val item = items[page]
+            val itemKey = item.uri.toString()
+            val itemLiveFile = liveVideoByUri[itemKey]
+            val isLivePlaying = playingLiveUri == itemKey && itemLiveFile != null && pagerState.currentPage == page
+
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(itemKey, itemLiveFile) {
+                        if (!item.isVideo && itemLiveFile != null) {
+                            detectTapGestures(
+                                onPress = {
+                                    // Hold to play Live Photo (iPhone & Vivo style)
+                                    val pressStart = System.currentTimeMillis()
+                                    val holdJob = scope.launch {
+                                        kotlinx.coroutines.delay(180L)
+                                        playingLiveUri = itemKey
+                                    }
+                                    tryAwaitRelease()
+                                    holdJob.cancel()
+                                    if (System.currentTimeMillis() - pressStart >= 180L) {
+                                        playingLiveUri = null
+                                    }
+                                }
+                            )
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 if (!item.isVideo) {
@@ -1162,6 +1234,28 @@ private fun MediaViewer(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
+                    if (isLivePlaying && itemLiveFile != null) {
+                        AndroidView(
+                            factory = { ctx ->
+                                VideoView(ctx).apply {
+                                    setVideoPath(itemLiveFile.absolutePath)
+                                    setOnPreparedListener { mp ->
+                                        mp.isLooping = false
+                                        start()
+                                    }
+                                    setOnCompletionListener {
+                                        playingLiveUri = null
+                                    }
+                                    setOnErrorListener { _, _, _ ->
+                                        playingLiveUri = null
+                                        true
+                                    }
+                                }
+                            },
+                            onRelease = { it.stopPlayback() },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 } else if (playingId == item.id && pagerState.currentPage == page) {
                     AndroidView(
                         factory = { ctx ->
@@ -1245,6 +1339,38 @@ private fun MediaViewer(
                         color = MutedTitanium
                     )
                 }
+
+                if (!current.isVideo && currentLiveFile != null) {
+                    val isPlaying = playingLiveUri == currentUriKey
+                    Row(
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .clip(CircleShape)
+                            .background(if (isPlaying) TelemetryAmber else AnodizedSurface)
+                            .border(0.75.dp, TelemetryAmber.copy(alpha = 0.8f), CircleShape)
+                            .clickable {
+                                playingLiveUri = if (isPlaying) null else currentUriKey
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("viewer_live_pill"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(FaIcon.LivePhoto),
+                            contentDescription = null,
+                            tint = if (isPlaying) ObsidianBlack else TelemetryAmber,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = stringResource(
+                                if (isPlaying) R.string.live_playing else R.string.live_photo_label
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isPlaying) ObsidianBlack else OpticalWhite
+                        )
+                    }
+                }
             }
         }
 
@@ -1254,14 +1380,99 @@ private fun MediaViewer(
                 .fillMaxWidth()
                 .background(ScrimDark)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = describeMedia(current),
-                style = NimzzReadoutSmall,
-                color = SilverEngraving
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = describeMedia(current),
+                    style = NimzzReadoutSmall,
+                    color = SilverEngraving
+                )
+                if (!current.isVideo && currentLiveFile != null) {
+                    Text(
+                        text = stringResource(R.string.live_hold_to_play),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TelemetryAmber
+                    )
+                }
+            }
+
+            if (!current.isVideo && currentLiveFile != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .background(AnodizedSurface)
+                            .border(0.75.dp, HairlineTitanium, CircleShape)
+                            .clickable {
+                                playingLiveUri = null
+                                framePickerFile = currentLiveFile
+                            }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(FaIcon.Film),
+                            contentDescription = null,
+                            tint = TelemetryAmber,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.live_frames),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OpticalWhite
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .background(AnodizedSurface)
+                            .border(0.75.dp, HairlineTitanium, CircleShape)
+                            .clickable {
+                                scope.launch {
+                                    val saved = MediaStorageHelper.saveVideoFileToGallery(context, currentLiveFile)
+                                    val msg = context.getString(
+                                        if (saved != null) R.string.live_video_exported else R.string.live_export_failed
+                                    )
+                                    onSavedNewMedia(msg)
+                                }
+                            }
+                            .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(FaIcon.Download),
+                            contentDescription = null,
+                            tint = OpticalWhite,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.live_export_video),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OpticalWhite
+                        )
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1280,6 +1491,12 @@ private fun MediaViewer(
                         onClick = { onEdit(current) },
                         tag = "gallery_edit_button"
                     )
+                    ViewerAction(
+                        icon = FaIcon.CircleInfo,
+                        label = stringResource(R.string.action_info),
+                        onClick = { showExifSheet = true },
+                        tag = "gallery_info_button"
+                    )
                 }
                 ViewerAction(
                     icon = FaIcon.TrashCan,
@@ -1290,6 +1507,24 @@ private fun MediaViewer(
                 )
             }
         }
+    }
+
+    if (showExifSheet && !current.isVideo) {
+        PhotoExifSheet(
+            item = current,
+            isLivePhoto = currentLiveFile != null || current.isLivePhoto,
+            onDismiss = { showExifSheet = false }
+        )
+    }
+
+    framePickerFile?.let { file ->
+        LivePhotoFramePickerSheet(
+            videoFile = file,
+            onDismiss = { framePickerFile = null },
+            onFrameSaved = {
+                onSavedNewMedia(context.getString(R.string.live_frame_saved))
+            }
+        )
     }
 }
 

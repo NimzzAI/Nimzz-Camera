@@ -310,4 +310,96 @@
     <string name="half_done">Half-frame saved</string>
     <string name="half_failed">Half-frame failed</string>
     <string name="half_need_two">Select exactly 2 photos</string>
+
+    <!-- Live Photo (Motion Photo) -->
+    <string name="live_photo_label">LIVE</string>
+    <string name="live_photo_on">Live Photo on</string>
+    <string name="live_photo_off">Live Photo off</string>
+    <string name="action_toggle_live_photo">Toggle Live Photo</string>
+    <string name="msg_live_photo_saved">Live Photo saved to Pictures/Nimzz Camera</string>
+    <string name="settings_live_photo">Live Photo</string>
+    <string name="settings_live_photo_hint">Captures ~2.5s of motion and sound around the shutter moment (iPhone / Vivo Motion Photo compatible).</string>
+    <string name="settings_live_photo_audio">Live Photo sound</string>
+    <string name="settings_live_photo_audio_hint">Records ambient audio inside Live Photos when microphone access is allowed.</string>
+    <string name="live_hold_to_play">Hold photo to play Live</string>
+    <string name="live_playing">Playing Live</string>
+    <string name="live_frames">Pick frame</string>
+    <string name="live_export_video">Save video</string>
+    <string name="live_frame_picker_title">Choose best frame</string>
+    <string name="live_frame_save">Save frame as photo</string>
+    <string name="live_frame_saved">Frame saved to Pictures/Nimzz Camera</string>
+    <string name="live_video_exported">Live clip saved to Movies/Nimzz Camera</string>
+    <string name="live_export_failed">Unable to export Live clip</string>
+
+    <!-- Pro Photographer Controls -->
+    <string name="action_toggle_timer">Self-timer</string>
+    <string name="timer_off">Off</string>
+    <string name="timer_3s">3s</string>
+    <string name="timer_5s">5s</string>
+    <string name="timer_10s">10s</string>
+    <string name="timer_cancel">Tap to cancel</string>
+    <string name="ae_af_lock">AE/AF LOCK</string>
+    <string name="ae_af_lock_hint">AE/AF locked (tap to unlock)</string>
+    <string name="ae_af_unlocked">AE/AF unlocked</string>
+    <string name="label_iso">ISO</string>
+    <string name="label_shutter">Shutter</string>
+    <string name="label_wb">WB</string>
+    <string name="label_auto">Auto</string>
+    <string name="wb_auto">Auto</string>
+    <string name="wb_daylight">Daylight</string>
+    <string name="wb_cloudy">Cloudy</string>
+    <string name="wb_tungsten">Tungsten</string>
+    <string name="wb_fluorescent">Fluorescent</string>
+    <string name="wb_shade">Shade</string>
+    <string name="wb_kelvin">Kelvin</string>
+    <string name="manual_tab_ev">EV</string>
+    <string name="manual_tab_pro">ISO / S</string>
+    <string name="manual_tab_wb">WB</string>
+    <string name="manual_tab_focus">Focus</string>
+    <string name="pro_manual_unsupported">Manual ISO &amp; shutter speed are not exposed by this camera sensor.</string>
+
+    <!-- Photographer Assists & Settings -->
+    <string name="settings_pro_tools">Photographer assists</string>
+    <string name="settings_histogram">Live RGB histogram</string>
+    <string name="settings_histogram_hint">Displays real-time brightness and color distribution on the viewfinder.</string>
+    <string name="settings_zebra">Highlight zebra warning</string>
+    <string name="settings_zebra_hint">Marks overexposed areas (&gt;96% brightness) to protect highlights.</string>
+    <string name="settings_focus_peaking">Focus peaking</string>
+    <string name="settings_focus_peaking_hint">Highlights sharp in-focus edges while using manual focus.</string>
+    <string name="settings_peaking_color">Peaking highlight color</string>
+    <string name="peaking_cyan">Cyan</string>
+    <string name="peaking_amber">Amber</string>
+    <string name="peaking_red">Red</string>
+    <string name="settings_aspect_ratio">Capture aspect ratio</string>
+    <string name="settings_aspect_ratio_hint">Frames the viewfinder and crops captured photos to match classic film and cinema ratios.</string>
+    <string name="settings_volume_shutter">Volume button shutter</string>
+    <string name="settings_volume_shutter_hint">Press Volume Up or Down to capture photos or start/stop video.</string>
+    <string name="settings_intervalometer">Intervalometer (Timelapse / Sequence)</string>
+    <string name="settings_intervalometer_hint">Automatically shoots a timed sequence of photos.</string>
+    <string name="interval_every">Interval</string>
+    <string name="interval_shots">Shots</string>
+    <string name="interval_unlimited">∞</string>
+    <string name="interval_start">Start sequence</string>
+    <string name="interval_stop">Stop</string>
+    <string name="interval_progress">%1$d / %2$s</string>
+    <string name="interval_done">Sequence complete (%1$d photos)</string>
+    <string name="settings_spec_iso">ISO range</string>
+    <string name="settings_spec_shutter">Shutter range</string>
+
+    <!-- Gallery EXIF Inspector -->
+    <string name="action_info">EXIF Info</string>
+    <string name="exif_title">Photo details &amp; EXIF</string>
+    <string name="exif_camera">Camera</string>
+    <string name="exif_exposure">Exposure</string>
+    <string name="exif_lens">Lens</string>
+    <string name="exif_resolution">Resolution</string>
+    <string name="exif_file_size">File size</string>
+    <string name="exif_date">Captured</string>
+    <string name="exif_wb">White balance</string>
+    <string name="exif_flash">Flash</string>
+    <string name="exif_type">Format</string>
+    <string name="exif_type_live">Live Photo (JPEG + MP4)</string>
+    <string name="exif_type_photo">Still Photo (JPEG)</string>
+    <string name="exif_histogram">RGB Histogram</string>
+    <string name="exif_unknown">Unknown</string>
 </resources>

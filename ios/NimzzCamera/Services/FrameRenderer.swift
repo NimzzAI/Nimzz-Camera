@@ -1,7 +1,7 @@
 import UIKit
 import CoreGraphics
 
-enum Canvas {
+enum BitmapCanvas {
     static func render(width: Int, height: Int, colorSpace: CGColorSpace, body: (CGContext) -> Void) -> CGImage? {
         guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
@@ -74,7 +74,7 @@ enum FinalCompositor {
         }
         let cw = Int(lay.canvas.width)
         let ch = Int(lay.canvas.height)
-        return Canvas.render(width: cw, height: ch, colorSpace: colorSpace) { ctx in
+        return BitmapCanvas.render(width: cw, height: ch, colorSpace: colorSpace) { ctx in
             backgroundColor(e.frame).setFill()
             UIRectFill(CGRect(x: 0, y: 0, width: lay.canvas.width, height: lay.canvas.height))
             UIImage(cgImage: image).draw(in: ir)
@@ -148,7 +148,8 @@ enum FinalCompositor {
         let holeW = holeH * 1.5
         let pitch = holeW * 2.2
         let count = max(1, Int(canvas.width / pitch))
-        let startX = (canvas.width - CGFloat(count) * pitch) / 2 + (pitch - holeW) / 2
+        let rowWidth: CGFloat = CGFloat(count) * pitch
+        let startX: CGFloat = (canvas.width - rowWidth) / 2 + (pitch - holeW) / 2
         UIColor(white: 0.93, alpha: 0.92).setFill()
         for i in 0..<count {
             let x = startX + CGFloat(i) * pitch
@@ -164,7 +165,8 @@ enum FinalCompositor {
         let rs = (right as NSString).size(withAttributes: attrs)
         let ts = (left as NSString).size(withAttributes: attrs)
         let m = ir.minX + band * 0.2
-        let topY = band * 0.2 + holeH + (band * 0.8 - holeH - ts.height) / 2 - band * 0.1
+        let textSpace: CGFloat = band * 0.8 - holeH - ts.height
+        let topY: CGFloat = band * 0.2 + holeH + textSpace / 2 - band * 0.1
         (left as NSString).draw(at: CGPoint(x: m, y: topY), withAttributes: attrs)
         (right as NSString).draw(at: CGPoint(x: canvas.width - m - rs.width, y: topY), withAttributes: attrs)
         let bottomY = ir.maxY + band * 0.1

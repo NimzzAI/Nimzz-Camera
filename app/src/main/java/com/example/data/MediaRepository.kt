@@ -11,6 +11,7 @@ import android.os.Build
 import android.provider.MediaStore
 import android.util.Size
 import androidx.compose.runtime.Immutable
+import com.example.camera.MotionPhotoCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -26,7 +27,8 @@ data class MediaItem(
     val durationMs: Long,
     val width: Int,
     val height: Int,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val isLivePhoto: Boolean = false
 )
 
 object MediaRepository {
@@ -106,17 +108,19 @@ object MediaRepository {
                 val sizeCol = c.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
                 while (c.moveToNext()) {
                     val id = c.getLong(idCol)
+                    val name = c.getString(nameCol) ?: ""
                     val taken = c.getLong(takenCol).takeIf { it > 0L } ?: (c.getLong(addedCol) * 1000L)
                     out += MediaItem(
                         id = id,
                         uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id),
                         isVideo = false,
-                        displayName = c.getString(nameCol) ?: "",
+                        displayName = name,
                         takenAtMs = taken,
                         durationMs = 0L,
                         width = c.getInt(wCol),
                         height = c.getInt(hCol),
-                        sizeBytes = c.getLong(sizeCol)
+                        sizeBytes = c.getLong(sizeCol),
+                        isLivePhoto = MotionPhotoCodec.isLikelyLivePhotoName(name)
                     )
                 }
             }

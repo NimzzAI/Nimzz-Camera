@@ -19,6 +19,7 @@ import com.example.model.CameraCapabilities
 import com.example.model.FpsOption
 import com.example.model.ResolutionOption
 import com.example.model.VideoQualityOption
+import com.example.model.WhiteBalanceMode
 
 /**
  * Inspects real device camera hardware via CameraX [CameraInfo] and Camera2 [CameraCharacteristics].
@@ -123,6 +124,36 @@ object CameraCapabilityDetector {
         val photoResolutions = extractPhotoResolutions(c2Info)
         val fpsOptions = extractVideoFpsOptions(c2Info)
 
+        val aeModes = c2Info
+            ?.getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES)
+            ?: IntArray(0)
+        val supportsAeOff = aeModes.contains(CameraMetadata.CONTROL_AE_MODE_OFF)
+
+        val isoRange = c2Info
+            ?.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+        val supportsManualIso = supportsAeOff && isoRange != null && isoRange.upper > isoRange.lower
+
+        val exposureTimeRange = c2Info
+            ?.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+        val supportsManualShutter = supportsAeOff &&
+            exposureTimeRange != null &&
+            exposureTimeRange.upper > exposureTimeRange.lower
+
+        val awbModesRaw = c2Info
+            ?.getCameraCharacteristic(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES)
+            ?: IntArray(0)
+        val supportsManualKelvin = awbModesRaw.contains(CameraMetadata.CONTROL_AWB_MODE_OFF) &&
+            hardwareLevel != CameraMetadata.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY
+        val supportedWbModes = buildList {
+            add(WhiteBalanceMode.AUTO)
+            if (awbModesRaw.contains(CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT)) add(WhiteBalanceMode.DAYLIGHT)
+            if (awbModesRaw.contains(CameraMetadata.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT)) add(WhiteBalanceMode.CLOUDY)
+            if (awbModesRaw.contains(CameraMetadata.CONTROL_AWB_MODE_INCANDESCENT)) add(WhiteBalanceMode.TUNGSTEN)
+            if (awbModesRaw.contains(CameraMetadata.CONTROL_AWB_MODE_FLUORESCENT)) add(WhiteBalanceMode.FLUORESCENT)
+            if (awbModesRaw.contains(CameraMetadata.CONTROL_AWB_MODE_SHADE)) add(WhiteBalanceMode.SHADE)
+            if (supportsManualKelvin) add(WhiteBalanceMode.KELVIN)
+        }
+
         return CameraCapabilities(
             hasBackCamera = hasBack,
             hasFrontCamera = hasFront,
@@ -145,7 +176,15 @@ object CameraCapabilityDetector {
             focalLengthMm = focalLengthMm,
             sensorWidthMm = sensorWidthMm,
             sensorOrientation = sensorOrientation,
-            hardwareLevelLabel = hardwareLevelLabel
+            hardwareLevelLabel = hardwareLevelLabel,
+            supportsManualIso = supportsManualIso,
+            isoRangeMin = isoRange?.lower ?: 100,
+            isoRangeMax = isoRange?.upper ?: 1600,
+            supportsManualShutter = supportsManualShutter,
+            shutterRangeMinNs = exposureTimeRange?.lower ?: 0L,
+            shutterRangeMaxNs = exposureTimeRange?.upper ?: 0L,
+            supportedWhiteBalanceModes = supportedWbModes,
+            supportsManualKelvin = supportsManualKelvin
         )
     }
 

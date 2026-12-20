@@ -12,16 +12,21 @@ import com.example.data.PresetRepository
 import com.example.model.AppLanguage
 import com.example.model.BuiltInPresets
 import com.example.model.CameraCapabilities
+import com.example.model.CaptureAspectRatio
 import com.example.model.CaptureMode
 import com.example.model.ColorGradeParams
 import com.example.model.FilterPreset
 import com.example.model.FlashMode
+import com.example.model.FocusPeakingColor
 import com.example.model.FpsOption
 import com.example.model.GridGuide
+import com.example.model.IntervalometerConfig
 import com.example.model.PhoneMode
+import com.example.model.SelfTimerOption
 import com.example.model.StabilizerMode
 import com.example.model.VideoQualityOption
 import com.example.model.ResolutionOption
+import com.example.model.WhiteBalanceMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +54,26 @@ data class CameraUiState(
     val exposureIndex: Int = 0,
     val manualFocusEnabled: Boolean = false,
     val manualFocusProgress: Float = 0f, // 0f = Infinity, 1f = Macro (min focus distance)
+    val manualExposureEnabled: Boolean = false,
+    val manualIso: Int = 200,
+    val manualShutterNs: Long = 10_000_000L, // 1/100s default
+    val whiteBalanceMode: WhiteBalanceMode = WhiteBalanceMode.AUTO,
+    val whiteBalanceKelvin: Int = 5500,
+    val aeAfLocked: Boolean = false,
+    val livePhotoEnabled: Boolean = false,
+    val livePhotoAudio: Boolean = true,
+    val isCapturingLivePost: Boolean = false,
+    val selfTimer: SelfTimerOption = SelfTimerOption.OFF,
+    val countdownSecondsRemaining: Int = 0,
+    val aspectRatio: CaptureAspectRatio = CaptureAspectRatio.FULL,
+    val showHistogram: Boolean = false,
+    val showZebraStripes: Boolean = false,
+    val showFocusPeaking: Boolean = false,
+    val focusPeakingColor: FocusPeakingColor = FocusPeakingColor.CYAN,
+    val volumeButtonShutter: Boolean = true,
+    val intervalometer: IntervalometerConfig = IntervalometerConfig(),
+    val intervalometerRunning: Boolean = false,
+    val intervalometerShotCount: Int = 0,
     val selectedResolution: ResolutionOption? = null,
     val selectedPhoneMode: PhoneMode? = null,
     val stabilizerMode: StabilizerMode = StabilizerMode.STANDARD,
@@ -86,6 +111,15 @@ data class CameraUiState(
 
     val focusDistanceDiopters: Float
         get() = manualFocusProgress * capabilities.minFocusDistanceDiopters
+
+    val needsAnalysisOverlay: Boolean
+        get() = captureMode == CaptureMode.PHOTO && (showHistogram || showZebraStripes || showFocusPeaking)
+
+    val hasAnyProManualActive: Boolean
+        get() = exposureIndex != 0 ||
+            manualFocusEnabled ||
+            manualExposureEnabled ||
+            whiteBalanceMode != WhiteBalanceMode.AUTO
 }
 
 class CameraViewModel(application: Application) : AndroidViewModel(application) {
@@ -137,7 +171,16 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                         filterIntensity = prefs.filterIntensity,
                         videoStabilizationEnabled = prefs.videoStabilizationEnabled,
                         previewStabilizationEnabled = prefs.previewStabilizationEnabled,
-                        recordAudioEnabled = prefs.recordAudioEnabled
+                        recordAudioEnabled = prefs.recordAudioEnabled,
+                        livePhotoEnabled = prefs.livePhotoEnabled,
+                        livePhotoAudio = prefs.livePhotoAudio,
+                        selfTimer = prefs.selfTimer,
+                        aspectRatio = prefs.aspectRatio,
+                        showHistogram = prefs.showHistogram,
+                        showZebraStripes = prefs.showZebraStripes,
+                        showFocusPeaking = prefs.showFocusPeaking,
+                        focusPeakingColor = prefs.focusPeakingColor,
+                        volumeButtonShutter = prefs.volumeButtonShutter
                     )
                 }
             }
@@ -178,6 +221,9 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 exposureIndex = 0,
                 manualFocusEnabled = false,
                 manualFocusProgress = 0f,
+                manualExposureEnabled = false,
+                whiteBalanceMode = WhiteBalanceMode.AUTO,
+                aeAfLocked = false,
                 zoomRatio = 1f,
                 selectedResolution = null
             )
@@ -250,6 +296,22 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 0
             }
 
+            val clampedIso = if (capabilities.supportsManualIso) {
+                state.manualIso.coerceIn(capabilities.isoRangeMin, capabilities.isoRangeMax)
+            } else {
+                state.manualIso
+            }
+            val clampedShutter = if (capabilities.supportsManualShutter && capabilities.shutterRangeMaxNs > capabilities.shutterRangeMinNs) {
+                state.manualShutterNs.coerceIn(capabilities.shutterRangeMinNs, capabilities.shutterRangeMaxNs)
+            } else {
+                state.manualShutterNs
+            }
+            val resolvedWb = if (capabilities.supportedWhiteBalanceModes.contains(state.whiteBalanceMode)) {
+                state.whiteBalanceMode
+            } else {
+                WhiteBalanceMode.AUTO
+            }
+
             state.copy(
                 capabilities = capabilities,
                 selectedResolution = resolvedResolution,
@@ -257,6 +319,10 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
                 zoomRatio = clampedZoom,
                 exposureIndex = clampedEv,
                 manualFocusEnabled = state.manualFocusEnabled && capabilities.supportsManualFocus,
+                manualExposureEnabled = state.manualExposureEnabled && capabilities.supportsProManualExposure,
+                manualIso = clampedIso,
+                manualShutterNs = clampedShutter,
+                whiteBalanceMode = resolvedWb,
                 flashMode = if (capabilities.hasFlashUnit) state.flashMode else FlashMode.OFF
             )
         }
@@ -289,8 +355,148 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onTapFocusInvoked() {
-        if (_uiState.value.manualFocusEnabled) {
-            _uiState.update { it.copy(manualFocusEnabled = false) }
+        _uiState.update {
+            it.copy(
+                manualFocusEnabled = false,
+                aeAfLocked = false
+            )
+        }
+    }
+
+    fun setAeAfLocked(locked: Boolean) {
+        _uiState.update {
+            it.copy(
+                aeAfLocked = locked,
+                manualFocusEnabled = if (locked) false else it.manualFocusEnabled
+            )
+        }
+    }
+
+    fun setManualExposureEnabled(enabled: Boolean) {
+        if (!_uiState.value.capabilities.supportsProManualExposure) return
+        _uiState.update { it.copy(manualExposureEnabled = enabled) }
+    }
+
+    fun setManualIso(iso: Int) {
+        val caps = _uiState.value.capabilities
+        if (!caps.supportsProManualExposure) return
+        val clamped = iso.coerceIn(caps.isoRangeMin, caps.isoRangeMax)
+        _uiState.update {
+            it.copy(
+                manualExposureEnabled = true,
+                manualIso = clamped
+            )
+        }
+    }
+
+    fun setManualShutterNs(shutterNs: Long) {
+        val caps = _uiState.value.capabilities
+        if (!caps.supportsProManualExposure) return
+        val clamped = shutterNs.coerceIn(caps.shutterRangeMinNs, caps.shutterRangeMaxNs)
+        _uiState.update {
+            it.copy(
+                manualExposureEnabled = true,
+                manualShutterNs = clamped
+            )
+        }
+    }
+
+    fun setWhiteBalanceMode(mode: WhiteBalanceMode) {
+        if (!_uiState.value.capabilities.supportedWhiteBalanceModes.contains(mode)) return
+        _uiState.update { it.copy(whiteBalanceMode = mode) }
+    }
+
+    fun setWhiteBalanceKelvin(kelvin: Int) {
+        if (!_uiState.value.capabilities.supportsManualKelvin) return
+        _uiState.update {
+            it.copy(
+                whiteBalanceMode = WhiteBalanceMode.KELVIN,
+                whiteBalanceKelvin = kelvin.coerceIn(2500, 8000)
+            )
+        }
+    }
+
+    fun toggleLivePhoto() {
+        val next = !_uiState.value.livePhotoEnabled
+        setLivePhotoEnabled(next)
+    }
+
+    fun setLivePhotoEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(livePhotoEnabled = enabled) }
+        viewModelScope.launch { prefsRepository.setLivePhotoEnabled(enabled) }
+    }
+
+    fun setLivePhotoAudio(enabled: Boolean) {
+        _uiState.update { it.copy(livePhotoAudio = enabled) }
+        viewModelScope.launch { prefsRepository.setLivePhotoAudio(enabled) }
+    }
+
+    fun setCapturingLivePost(capturing: Boolean) {
+        _uiState.update { it.copy(isCapturingLivePost = capturing) }
+    }
+
+    fun cycleSelfTimer() {
+        val entries = SelfTimerOption.entries
+        val next = entries[(entries.indexOf(_uiState.value.selfTimer) + 1) % entries.size]
+        setSelfTimer(next)
+    }
+
+    fun setSelfTimer(option: SelfTimerOption) {
+        _uiState.update { it.copy(selfTimer = option) }
+        viewModelScope.launch { prefsRepository.setSelfTimer(option) }
+    }
+
+    fun setCountdownSeconds(seconds: Int) {
+        _uiState.update { it.copy(countdownSecondsRemaining = seconds.coerceAtLeast(0)) }
+    }
+
+    fun setAspectRatio(ratio: CaptureAspectRatio) {
+        _uiState.update { it.copy(aspectRatio = ratio) }
+        viewModelScope.launch { prefsRepository.setAspectRatio(ratio) }
+    }
+
+    fun setShowHistogram(enabled: Boolean) {
+        _uiState.update { it.copy(showHistogram = enabled) }
+        viewModelScope.launch { prefsRepository.setShowHistogram(enabled) }
+    }
+
+    fun setShowZebraStripes(enabled: Boolean) {
+        _uiState.update { it.copy(showZebraStripes = enabled) }
+        viewModelScope.launch { prefsRepository.setShowZebraStripes(enabled) }
+    }
+
+    fun setShowFocusPeaking(enabled: Boolean) {
+        _uiState.update { it.copy(showFocusPeaking = enabled) }
+        viewModelScope.launch { prefsRepository.setShowFocusPeaking(enabled) }
+    }
+
+    fun setFocusPeakingColor(color: FocusPeakingColor) {
+        _uiState.update { it.copy(focusPeakingColor = color) }
+        viewModelScope.launch { prefsRepository.setFocusPeakingColor(color) }
+    }
+
+    fun setVolumeButtonShutter(enabled: Boolean) {
+        _uiState.update { it.copy(volumeButtonShutter = enabled) }
+        viewModelScope.launch { prefsRepository.setVolumeButtonShutter(enabled) }
+    }
+
+    fun updateIntervalometerConfig(intervalSeconds: Int? = null, totalShots: Int? = null) {
+        _uiState.update { state ->
+            state.copy(
+                intervalometer = state.intervalometer.copy(
+                    intervalSeconds = intervalSeconds ?: state.intervalometer.intervalSeconds,
+                    totalShots = totalShots ?: state.intervalometer.totalShots
+                )
+            )
+        }
+    }
+
+    fun setIntervalometerRunning(running: Boolean, shotCount: Int = 0) {
+        _uiState.update {
+            it.copy(
+                intervalometerRunning = running,
+                intervalometerShotCount = shotCount
+            )
         }
     }
 

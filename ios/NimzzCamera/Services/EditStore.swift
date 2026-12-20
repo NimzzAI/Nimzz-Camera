@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import CoreGraphics
 import UIKit
 
@@ -13,7 +14,12 @@ enum AppPaths {
     static func safeName(_ id: String) -> String {
         var out = ""
         for ch in id.unicodeScalars {
-            if (ch.value >= 48 && ch.value <= 57) || (ch.value >= 65 && ch.value <= 90) || (ch.value >= 97 && ch.value <= 122) || ch == "-" {
+            let v: UInt32 = ch.value
+            let isDigit: Bool = v >= 48 && v <= 57
+            let isUpper: Bool = v >= 65 && v <= 90
+            let isLower: Bool = v >= 97 && v <= 122
+            let isDash: Bool = v == 45
+            if isDigit || isUpper || isLower || isDash {
                 out.unicodeScalars.append(ch)
             } else {
                 out.append("_")

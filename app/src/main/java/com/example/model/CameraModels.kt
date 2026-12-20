@@ -35,6 +35,52 @@ enum class StabilizerMode {
     GYRO
 }
 
+enum class SelfTimerOption(val seconds: Int) {
+    OFF(0),
+    SEC_3(3),
+    SEC_5(5),
+    SEC_10(10)
+}
+
+enum class CaptureAspectRatio(
+    val ratioWidth: Int,
+    val ratioHeight: Int,
+    val label: String
+) {
+    FULL(0, 0, "Full"),
+    RATIO_4_3(4, 3, "4:3"),
+    RATIO_3_2(3, 2, "3:2"),
+    RATIO_16_9(16, 9, "16:9"),
+    RATIO_1_1(1, 1, "1:1"),
+    RATIO_239(239, 100, "2.39:1");
+
+    val targetRatio: Float
+        get() = if (ratioWidth > 0 && ratioHeight > 0) ratioWidth.toFloat() / ratioHeight.toFloat() else 0f
+}
+
+enum class WhiteBalanceMode {
+    AUTO,
+    DAYLIGHT,
+    CLOUDY,
+    TUNGSTEN,
+    FLUORESCENT,
+    SHADE,
+    KELVIN
+}
+
+enum class FocusPeakingColor {
+    CYAN,
+    AMBER,
+    RED
+}
+
+@Immutable
+data class IntervalometerConfig(
+    val enabled: Boolean = false,
+    val intervalSeconds: Int = 3,
+    val totalShots: Int = 10 // 0 = unlimited until stopped
+)
+
 @Immutable
 data class VideoQualityOption(
     val key: String,
@@ -115,8 +161,19 @@ data class CameraCapabilities(
     val sensorWidthMm: Float = 0f,
     val sensorOrientation: Int = 90,
     val hasGyroscope: Boolean = false,
-    val hardwareLevelLabel: String = "STANDARD"
+    val hardwareLevelLabel: String = "STANDARD",
+    val supportsManualIso: Boolean = false,
+    val isoRangeMin: Int = 100,
+    val isoRangeMax: Int = 1600,
+    val supportsManualShutter: Boolean = false,
+    val shutterRangeMinNs: Long = 0L,
+    val shutterRangeMaxNs: Long = 0L,
+    val supportedWhiteBalanceModes: List<WhiteBalanceMode> = listOf(WhiteBalanceMode.AUTO),
+    val supportsManualKelvin: Boolean = false
 ) {
+    val supportsProManualExposure: Boolean
+        get() = supportsManualIso && supportsManualShutter && shutterRangeMaxNs > shutterRangeMinNs
+
     val defaultVideoQuality: VideoQualityOption?
         get() = supportedVideoQualities.firstOrNull { it.key == "FHD" }
             ?: supportedVideoQualities.firstOrNull()
@@ -858,4 +915,48 @@ fun formatEvValue(ev: Float): String {
         rounded < 0f -> String.format("%.1f", rounded)
         else -> "0.0"
     }
+}
+
+fun formatShutterSpeed(exposureTimeNs: Long): String {
+    if (exposureTimeNs <= 0L) return "Auto"
+    val seconds = exposureTimeNs / 1_000_000_000.0
+    return when {
+        seconds >= 1.0 -> String.format("%.1fs", seconds)
+        seconds >= 0.4 -> String.format("%.2fs", seconds)
+        else -> {
+            val denom = (1.0 / seconds).roundToInt().coerceAtLeast(1)
+            "1/${denom}s"
+        }
+    }
+}
+
+/**
+ * Converts a color temperature in Kelvin (2500..8000K) to Camera2 RGGB channel gains
+ * normalized so green = 1.0f, suitable for [android.hardware.camera2.params.RggbChannelVector].
+ */
+fun kelvinToRggbGains(kelvin: Int): FloatArray {
+    val temp = kelvin.coerceIn(2000, 10000) / 100.0
+    val r = if (temp <= 66.0) {
+        255.0
+    } else {
+        (329.698727446 * Math.pow(temp - 60.0, -0.1332047592)).coerceIn(1.0, 255.0)
+    }
+    val g = if (temp <= 66.0) {
+        (99.4708025861 * kotlin.math.ln(temp) - 161.1195681661).coerceIn(1.0, 255.0)
+    } else {
+        (288.1221695283 * Math.pow(temp - 60.0, -0.0755148492)).coerceIn(1.0, 255.0)
+    }
+    val b = when {
+        temp >= 66.0 -> 255.0
+        temp <= 19.0 -> 1.0
+        else -> (138.5177312231 * kotlin.math.ln(temp - 10.0) - 305.0447927307).coerceIn(1.0, 255.0)
+    }
+    // White-balance gains compensate for the illuminant: higher Kelvin target = warmer image (more red, less blue).
+    // Normalize relative to 5500K neutral daylight reference.
+    val rGain = ((r / g) * 1.05).toFloat().coerceIn(0.6f, 3.2f)
+    val bGain = ((b / g) * 1.05).toFloat().coerceIn(0.6f, 3.2f)
+    // Invert relative to neutral so higher Kelvin warms the scene as photographers expect
+    val invR = (1.85f / bGain).coerceIn(0.7f, 3.0f)
+    val invB = (1.85f / rGain).coerceIn(0.7f, 3.0f)
+    return floatArrayOf(invR, 1.0f, 1.0f, invB)
 }

@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -33,6 +34,8 @@ import com.example.ui.theme.NimzzCameraTheme
 import com.example.ui.theme.ObsidianBlack
 import com.example.viewmodel.CameraViewModel
 import com.example.viewmodel.PhotoEditorViewModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import java.util.Locale
 
 private enum class AppDestination {
@@ -42,6 +45,9 @@ private enum class AppDestination {
 }
 
 class MainActivity : ComponentActivity() {
+    private val volumeShutterFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
+    private var interceptVolumeKeys: Boolean = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -50,14 +56,31 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             NimzzCameraTheme {
-                NimzzCameraApp()
+                NimzzCameraApp(
+                    volumeShutterEvents = volumeShutterFlow,
+                    onCameraScreenActive = { active -> interceptVolumeKeys = active }
+                )
             }
         }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (interceptVolumeKeys &&
+            (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) {
+            if (event?.repeatCount == 0) {
+                volumeShutterFlow.tryEmit(Unit)
+            }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 }
 
 @Composable
 private fun NimzzCameraApp(
+    volumeShutterEvents: Flow<Unit>,
+    onCameraScreenActive: (Boolean) -> Unit,
     cameraViewModel: CameraViewModel = viewModel(),
     editorViewModel: PhotoEditorViewModel = viewModel()
 ) {
@@ -67,6 +90,10 @@ private fun NimzzCameraApp(
 
     val cameraState by cameraViewModel.uiState.collectAsStateWithLifecycle()
     val allPresets by cameraViewModel.allPresets.collectAsStateWithLifecycle()
+
+    androidx.compose.runtime.LaunchedEffect(destination, cameraState.volumeButtonShutter) {
+        onCameraScreenActive(destination == AppDestination.CAMERA && cameraState.volumeButtonShutter)
+    }
 
     val baseContext = LocalContext.current
     val baseConfig = LocalConfiguration.current
@@ -99,7 +126,8 @@ private fun NimzzCameraApp(
                     BackHandler { destination = AppDestination.GALLERY }
                     CameraScreen(
                         viewModel = cameraViewModel,
-                        onOpenGallery = { destination = AppDestination.GALLERY }
+                        onOpenGallery = { destination = AppDestination.GALLERY },
+                        volumeShutterEvents = volumeShutterEvents
                     )
                 }
 

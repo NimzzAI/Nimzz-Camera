@@ -310,4 +310,96 @@
     <string name="half_done">Half-frame disimpan</string>
     <string name="half_failed">Half-frame gagal</string>
     <string name="half_need_two">Pilih tepat 2 foto</string>
+
+    <!-- Foto Live (Motion Photo) -->
+    <string name="live_photo_label">LIVE</string>
+    <string name="live_photo_on">Foto Live aktif</string>
+    <string name="live_photo_off">Foto Live mati</string>
+    <string name="action_toggle_live_photo">Aktifkan Foto Live</string>
+    <string name="msg_live_photo_saved">Foto Live tersimpan di Pictures/Nimzz Camera</string>
+    <string name="settings_live_photo">Foto Live</string>
+    <string name="settings_live_photo_hint">Merekam gerak dan suara ~2,5 detik di sekitar momen jepret (kompatibel Motion Photo iPhone / Vivo / Google).</string>
+    <string name="settings_live_photo_audio">Suara Foto Live</string>
+    <string name="settings_live_photo_audio_hint">Merekam audio sekitar di dalam Foto Live saat izin mikrofon aktif.</string>
+    <string name="live_hold_to_play">Tekan &amp; tahan foto untuk memutar Live</string>
+    <string name="live_playing">Memutar Live</string>
+    <string name="live_frames">Pilih frame</string>
+    <string name="live_export_video">Simpan video</string>
+    <string name="live_frame_picker_title">Pilih frame terbaik</string>
+    <string name="live_frame_save">Simpan frame jadi foto</string>
+    <string name="live_frame_saved">Frame tersimpan di Pictures/Nimzz Camera</string>
+    <string name="live_video_exported">Klip Live tersimpan di Movies/Nimzz Camera</string>
+    <string name="live_export_failed">Gagal mengekspor klip Live</string>
+
+    <!-- Kontrol Fotografer Pro -->
+    <string name="action_toggle_timer">Pewaktu (Timer)</string>
+    <string name="timer_off">Mati</string>
+    <string name="timer_3s">3 dtk</string>
+    <string name="timer_5s">5 dtk</string>
+    <string name="timer_10s">10 dtk</string>
+    <string name="timer_cancel">Ketuk untuk batal</string>
+    <string name="ae_af_lock">KUNCI AE/AF</string>
+    <string name="ae_af_lock_hint">AE/AF terkunci (ketuk untuk lepas)</string>
+    <string name="ae_af_unlocked">AE/AF dilepas</string>
+    <string name="label_iso">ISO</string>
+    <string name="label_shutter">Shutter</string>
+    <string name="label_wb">WB</string>
+    <string name="label_auto">Oto</string>
+    <string name="wb_auto">Otomatis</string>
+    <string name="wb_daylight">Siang</string>
+    <string name="wb_cloudy">Berawan</string>
+    <string name="wb_tungsten">Bohlam</string>
+    <string name="wb_fluorescent">Neon</string>
+    <string name="wb_shade">Teduh</string>
+    <string name="wb_kelvin">Kelvin</string>
+    <string name="manual_tab_ev">EV</string>
+    <string name="manual_tab_pro">ISO / S</string>
+    <string name="manual_tab_wb">WB</string>
+    <string name="manual_tab_focus">Fokus</string>
+    <string name="pro_manual_unsupported">ISO &amp; kecepatan rana manual tidak dibuka oleh sensor kamera ponsel ini.</string>
+
+    <!-- Alat Bantu Fotografer & Pengaturan -->
+    <string name="settings_pro_tools">Alat bantu fotografer</string>
+    <string name="settings_histogram">Histogram RGB langsung</string>
+    <string name="settings_histogram_hint">Menampilkan distribusi kecerahan dan warna real-time di viewfinder.</string>
+    <string name="settings_zebra">Peringatan zebra sorotan</string>
+    <string name="settings_zebra_hint">Menandai area overexposed (&gt;96% kecerahan) agar sorotan tidak pecah.</string>
+    <string name="settings_focus_peaking">Focus peaking</string>
+    <string name="settings_focus_peaking_hint">Menyorot tepi objek tajam saat memakai fokus manual.</string>
+    <string name="settings_peaking_color">Warna focus peaking</string>
+    <string name="peaking_cyan">Cyan</string>
+    <string name="peaking_amber">Amber</string>
+    <string name="peaking_red">Merah</string>
+    <string name="settings_aspect_ratio">Rasio aspek foto</string>
+    <string name="settings_aspect_ratio_hint">Membingkai viewfinder dan memotong hasil foto sesuai rasio film dan sinema klasik.</string>
+    <string name="settings_volume_shutter">Tombol volume sebagai rana</string>
+    <string name="settings_volume_shutter_hint">Tekan Volume Naik/Turun untuk memotret atau mulai/hentikan video.</string>
+    <string name="settings_intervalometer">Intervalometer (Timelapse / Sekuens)</string>
+    <string name="settings_intervalometer_hint">Memotret beruntun secara otomatis dengan jeda waktu tertentu.</string>
+    <string name="interval_every">Jeda</string>
+    <string name="interval_shots">Jumlah</string>
+    <string name="interval_unlimited">∞</string>
+    <string name="interval_start">Mulai sekuens</string>
+    <string name="interval_stop">Hentikan</string>
+    <string name="interval_progress">%1$d / %2$s</string>
+    <string name="interval_done">Sekuens selesai (%1$d foto)</string>
+    <string name="settings_spec_iso">Rentang ISO</string>
+    <string name="settings_spec_shutter">Rentang shutter</string>
+
+    <!-- Inspektor EXIF Galeri -->
+    <string name="action_info">Info EXIF</string>
+    <string name="exif_title">Detail foto &amp; EXIF</string>
+    <string name="exif_camera">Kamera</string>
+    <string name="exif_exposure">Eksposur</string>
+    <string name="exif_lens">Lensa</string>
+    <string name="exif_resolution">Resolusi</string>
+    <string name="exif_file_size">Ukuran file</string>
+    <string name="exif_date">Diambil</string>
+    <string name="exif_wb">White balance</string>
+    <string name="exif_flash">Lampu kilat</string>
+    <string name="exif_type">Format</string>
+    <string name="exif_type_live">Foto Live (JPEG + MP4)</string>
+    <string name="exif_type_photo">Foto Diam (JPEG)</string>
+    <string name="exif_histogram">Histogram RGB</string>
+    <string name="exif_unknown">Tidak diketahui</string>
 </resources>

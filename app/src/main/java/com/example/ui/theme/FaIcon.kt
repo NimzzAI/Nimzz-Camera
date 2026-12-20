@@ -204,4 +204,16 @@ object FaIcon {
 
     @DrawableRes
     val Ellipsis: Int = R.drawable.ic_fa_ellipsis
+
+    @DrawableRes
+    val Clock: Int = R.drawable.ic_fa_clock
+
+    @DrawableRes
+    val Lock: Int = R.drawable.ic_fa_lock
+
+    @DrawableRes
+    val CircleInfo: Int = R.drawable.ic_fa_circle_info
+
+    @DrawableRes
+    val LivePhoto: Int = R.drawable.ic_fa_live_photo
 }

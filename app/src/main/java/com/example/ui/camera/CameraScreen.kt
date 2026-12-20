@@ -64,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,12 +91,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.MediaThumb
 import com.example.R
 import com.example.camera.NimzzCameraController
+import com.example.camera.ViewfinderTelemetry
 import com.example.filter.AgslPreviewEffect
 import com.example.model.BuiltInPresets
 import com.example.model.CaptureMode
 import com.example.model.GridGuide
+import com.example.model.SelfTimerOption
 import com.example.model.StabilizerMode
+import com.example.model.WhiteBalanceMode
 import com.example.model.formatEvValue
+import com.example.model.formatShutterSpeed
 import com.example.ui.components.NimzzBrushes
 import com.example.ui.components.rememberFirmClick
 import com.example.ui.components.rememberSoftTick
@@ -111,12 +116,17 @@ import com.example.ui.theme.TelemetryAmber
 import com.example.viewmodel.ActiveDrawer
 import com.example.viewmodel.CameraUiState
 import com.example.viewmodel.CameraViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 
 @Composable
 fun CameraScreen(
     viewModel: CameraViewModel,
     onOpenGallery: () -> Unit,
+    volumeShutterEvents: Flow<Unit> = emptyFlow(),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -195,10 +205,22 @@ fun CameraScreen(
     var focusReticleOffset by remember { mutableStateOf<Offset?>(null) }
     var showShutterFlash by remember { mutableStateOf(false) }
     var showCreatePresetDialog by remember { mutableStateOf(false) }
+    var telemetry by remember { mutableStateOf(ViewfinderTelemetry()) }
+    var countdownJob by remember { mutableStateOf<Job?>(null) }
+    var intervalometerJob by remember { mutableStateOf<Job?>(null) }
 
-    // Clear focus reticle shortly after tap
-    LaunchedEffect(focusReticleOffset) {
-        if (focusReticleOffset != null) {
+    DisposableEffect(Unit) {
+        onDispose {
+            countdownJob?.cancel()
+            intervalometerJob?.cancel()
+            viewModel.setCountdownSeconds(0)
+            viewModel.setIntervalometerRunning(false, 0)
+        }
+    }
+
+    // Clear focus reticle shortly after tap (unless AE/AF locked)
+    LaunchedEffect(focusReticleOffset, uiState.aeAfLocked) {
+        if (focusReticleOffset != null && !uiState.aeAfLocked) {
             delay(1500L)
             focusReticleOffset = null
         }
@@ -244,12 +266,46 @@ fun CameraScreen(
     LaunchedEffect(uiState.exposureIndex) {
         cameraController.setExposureCompensationIndex(uiState.exposureIndex)
     }
-    LaunchedEffect(uiState.manualFocusEnabled, uiState.manualFocusProgress, uiState.capabilities.supportsManualFocus) {
-        if (uiState.capabilities.supportsManualFocus) {
-            cameraController.setManualFocus(
-                enabled = uiState.manualFocusEnabled,
-                focusDistanceDiopters = uiState.focusDistanceDiopters
-            )
+    LaunchedEffect(
+        uiState.manualFocusEnabled,
+        uiState.manualFocusProgress,
+        uiState.capabilities.supportsManualFocus,
+        uiState.manualExposureEnabled,
+        uiState.manualIso,
+        uiState.manualShutterNs,
+        uiState.whiteBalanceMode,
+        uiState.whiteBalanceKelvin
+    ) {
+        cameraController.applyManualControls(
+            manualFocusEnabled = uiState.capabilities.supportsManualFocus && uiState.manualFocusEnabled,
+            focusDistanceDiopters = uiState.focusDistanceDiopters,
+            manualExposureEnabled = uiState.capabilities.supportsProManualExposure && uiState.manualExposureEnabled,
+            iso = uiState.manualIso,
+            exposureTimeNs = uiState.manualShutterNs,
+            whiteBalanceMode = uiState.whiteBalanceMode,
+            whiteBalanceKelvin = uiState.whiteBalanceKelvin
+        )
+    }
+    LaunchedEffect(
+        uiState.showHistogram,
+        uiState.showZebraStripes,
+        uiState.showFocusPeaking,
+        uiState.focusPeakingColor,
+        uiState.captureMode
+    ) {
+        val inPhoto = uiState.captureMode == CaptureMode.PHOTO
+        val histOn = inPhoto && uiState.showHistogram
+        val zebraOn = inPhoto && uiState.showZebraStripes
+        val peakOn = inPhoto && uiState.showFocusPeaking
+        cameraController.updateViewfinderAssists(
+            histogramEnabled = histOn,
+            zebraEnabled = zebraOn,
+            focusPeakingEnabled = peakOn,
+            focusPeakingColor = uiState.focusPeakingColor,
+            onTelemetry = { telemetry = it }
+        )
+        if (!histOn && !zebraOn && !peakOn) {
+            telemetry = ViewfinderTelemetry()
         }
     }
 
@@ -265,7 +321,11 @@ fun CameraScreen(
         uiState.stabilizerMode,
         uiState.selectedVideoQualityKey,
         uiState.stabilizerFlip,
-        uiState.steadyShutter
+        uiState.steadyShutter,
+        uiState.livePhotoEnabled,
+        uiState.livePhotoAudio,
+        hasAudioPermission,
+        uiState.needsAnalysisOverlay
     ) {
         val pv = previewViewRef ?: return@LaunchedEffect
         cameraController.bindCamera(
@@ -283,10 +343,124 @@ fun CameraScreen(
             softStabilizerEnabled = uiState.stabilizerMode == StabilizerMode.GYRO,
             stabilizerFlipDirection = uiState.stabilizerFlip,
             steadyShutterEnabled = uiState.steadyShutter,
+            livePhotoEnabled = uiState.livePhotoEnabled,
+            livePhotoAudioEnabled = uiState.livePhotoAudio && hasAudioPermission,
+            needsAnalysisOverlay = uiState.needsAnalysisOverlay,
             onCapabilitiesDetected = viewModel::onCapabilitiesDetected,
             onZoomChanged = viewModel::onZoomChanged,
             onError = viewModel::postStatusMessage
         )
+    }
+
+    val photoSavedMsg = stringResource(R.string.msg_photo_saved)
+    val livePhotoSavedMsg = stringResource(R.string.msg_live_photo_saved)
+    val videoSavedMsg = stringResource(R.string.msg_video_saved)
+    val liveOnMsg = stringResource(R.string.live_photo_on)
+    val liveOffMsg = stringResource(R.string.live_photo_off)
+    val aeAfLockedMsg = stringResource(R.string.ae_af_lock_hint)
+    val aeAfUnlockedMsg = stringResource(R.string.ae_af_unlocked)
+
+    fun fireImmediatePhotoCapture() {
+        if (uiState.isCapturingPhoto) return
+        viewModel.onPhotoCaptureStarted()
+        cameraController.capturePhoto(
+            scope = coroutineScope,
+            params = activeGradeParams,
+            steadyShutter = uiState.steadyShutter,
+            aspectRatio = uiState.aspectRatio,
+            livePhotoEnabled = uiState.livePhotoEnabled && uiState.activePhoneMode == null,
+            onLiveCapturingChanged = viewModel::setCapturingLivePost,
+            onSaved = { uri, isLive ->
+                viewModel.onPhotoSaved(uri, if (isLive) livePhotoSavedMsg else photoSavedMsg)
+            },
+            onError = viewModel::onPhotoCaptureError
+        )
+    }
+
+    fun stopIntervalometer() {
+        intervalometerJob?.cancel()
+        intervalometerJob = null
+        viewModel.setIntervalometerRunning(false, 0)
+    }
+
+    fun startIntervalometer() {
+        if (uiState.intervalometerRunning) {
+            stopIntervalometer()
+            return
+        }
+        if (uiState.captureMode != CaptureMode.PHOTO) {
+            viewModel.setCaptureMode(CaptureMode.PHOTO)
+        }
+        val cfg = uiState.intervalometer
+        intervalometerJob?.cancel()
+        intervalometerJob = coroutineScope.launch {
+            viewModel.setIntervalometerRunning(true, 0)
+            var shot = 0
+            while (cfg.totalShots <= 0 || shot < cfg.totalShots) {
+                fireImmediatePhotoCapture()
+                shot++
+                viewModel.setIntervalometerRunning(true, shot)
+                if (cfg.totalShots > 0 && shot >= cfg.totalShots) break
+                delay(cfg.intervalSeconds * 1000L)
+            }
+            viewModel.setIntervalometerRunning(false, 0)
+            viewModel.postStatusMessage(context.getString(R.string.interval_done, shot))
+        }
+    }
+
+    fun triggerShutterAction() {
+        firmClick()
+        if (uiState.intervalometerRunning) {
+            stopIntervalometer()
+            return
+        }
+        if (uiState.countdownSecondsRemaining > 0) {
+            countdownJob?.cancel()
+            countdownJob = null
+            viewModel.setCountdownSeconds(0)
+            return
+        }
+        if (uiState.captureMode == CaptureMode.PHOTO) {
+            if (uiState.selfTimer != SelfTimerOption.OFF) {
+                countdownJob?.cancel()
+                val totalSec = uiState.selfTimer.seconds
+                countdownJob = coroutineScope.launch {
+                    for (rem in totalSec downTo 1) {
+                        viewModel.setCountdownSeconds(rem)
+                        softTick()
+                        delay(1000L)
+                    }
+                    viewModel.setCountdownSeconds(0)
+                    fireImmediatePhotoCapture()
+                }
+            } else {
+                fireImmediatePhotoCapture()
+            }
+        } else {
+            if (uiState.isRecordingVideo) {
+                cameraController.stopVideoRecording()
+            } else {
+                val enableAudio = uiState.recordAudioEnabled && hasAudioPermission
+                cameraController.startVideoRecording(
+                    enableAudio = enableAudio,
+                    onStarted = viewModel::onVideoRecordingStarted,
+                    onDurationTick = viewModel::onVideoDurationUpdated,
+                    onFinalized = { uri ->
+                        viewModel.onVideoRecordingFinalized(uri, videoSavedMsg)
+                    },
+                    onError = viewModel::postStatusMessage
+                )
+            }
+        }
+    }
+
+    // Volume Up / Down hardware shutter trigger (always invokes latest state)
+    val latestShutterAction by rememberUpdatedState(newValue = { triggerShutterAction() })
+    LaunchedEffect(volumeShutterEvents, uiState.volumeButtonShutter) {
+        if (!uiState.volumeButtonShutter) return@LaunchedEffect
+        volumeShutterEvents.collect {
+            latestShutterAction()
+        }
     }
 
     Box(
@@ -304,15 +478,31 @@ fun CameraScreen(
                         }
                     }
                 }
-                .pointerInput(previewViewRef) {
-                    detectTapGestures { offset ->
-                        val pv = previewViewRef ?: return@detectTapGestures
-                        viewModel.closeDrawer()
-                        focusReticleOffset = offset
-                        viewModel.onTapFocusInvoked()
-                        val point = pv.meteringPointFactory.createPoint(offset.x, offset.y)
-                        cameraController.tapToFocus(point)
-                    }
+                .pointerInput(previewViewRef, uiState.aeAfLocked) {
+                    detectTapGestures(
+                        onTap = { offset ->
+                            val pv = previewViewRef ?: return@detectTapGestures
+                            viewModel.closeDrawer()
+                            focusReticleOffset = offset
+                            val wasLocked = uiState.aeAfLocked
+                            viewModel.onTapFocusInvoked()
+                            val point = pv.meteringPointFactory.createPoint(offset.x, offset.y)
+                            cameraController.tapToFocus(point)
+                            if (wasLocked) {
+                                viewModel.postStatusMessage(aeAfUnlockedMsg)
+                            }
+                        },
+                        onLongPress = { offset ->
+                            val pv = previewViewRef ?: return@detectTapGestures
+                            firmClick()
+                            viewModel.closeDrawer()
+                            focusReticleOffset = offset
+                            viewModel.setAeAfLocked(true)
+                            val point = pv.meteringPointFactory.createPoint(offset.x, offset.y)
+                            cameraController.lockFocusAndExposure(point)
+                            viewModel.postStatusMessage(aeAfLockedMsg)
+                        }
+                    )
                 }
         ) {
             AndroidView(
@@ -340,6 +530,10 @@ fun CameraScreen(
                     .testTag("camera_preview_view")
             )
 
+            ViewfinderAssistBitmapOverlay(bitmap = telemetry.assistOverlay)
+
+            AspectRatioMaskOverlay(aspectRatio = uiState.aspectRatio)
+
             CompositionGridOverlay(guide = uiState.gridGuide)
 
             if (uiState.gridGuide != GridGuide.OFF) {
@@ -348,7 +542,17 @@ fun CameraScreen(
 
             FocusReticleOverlay(
                 focusPoint = focusReticleOffset,
-                isManualMode = uiState.manualFocusEnabled
+                isManualMode = uiState.manualFocusEnabled,
+                isLocked = uiState.aeAfLocked
+            )
+
+            CountdownTimerOverlay(
+                secondsRemaining = uiState.countdownSecondsRemaining,
+                onCancel = {
+                    countdownJob?.cancel()
+                    countdownJob = null
+                    viewModel.setCountdownSeconds(0)
+                }
             )
 
             AnimatedVisibility(
@@ -366,6 +570,16 @@ fun CameraScreen(
 
         CameraTopHudBar(
             state = uiState,
+            onToggleLivePhoto = {
+                softTick()
+                val willEnable = !uiState.livePhotoEnabled
+                viewModel.setLivePhotoEnabled(willEnable)
+                viewModel.postStatusMessage(if (willEnable) liveOnMsg else liveOffMsg)
+            },
+            onCycleTimer = {
+                softTick()
+                viewModel.cycleSelfTimer()
+            },
             onCycleFlash = {
                 softTick()
                 viewModel.cycleFlashMode()
@@ -378,28 +592,80 @@ fun CameraScreen(
             modifier = Modifier.align(Alignment.TopCenter)
         )
 
-        AnimatedVisibility(
-            visible = uiState.statusMessage != null,
-            enter = fadeIn() + slideInVertically { -it / 2 },
-            exit = fadeOut() + slideOutVertically { -it / 2 },
+        if (uiState.showHistogram && uiState.captureMode == CaptureMode.PHOTO) {
+            LiveHistogramOverlay(
+                data = telemetry.histogram,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .padding(start = 14.dp, top = 58.dp)
+            )
+        }
+
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.systemBars)
-                .padding(top = 64.dp)
+                .padding(top = 60.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            uiState.statusMessage?.let { msg ->
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(OpticalWhite)
-                        .padding(horizontal = 18.dp, vertical = 9.dp)
-                        .testTag("camera_status_pill")
-                ) {
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = ObsidianBlack
-                    )
+            AnimatedVisibility(
+                visible = uiState.isCapturingLivePost,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                LiveCapturingBadge()
+            }
+
+            AnimatedVisibility(
+                visible = uiState.aeAfLocked,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                AeAfLockBadge(
+                    onUnlock = {
+                        softTick()
+                        viewModel.setAeAfLocked(false)
+                        focusReticleOffset = null
+                        cameraController.unlockFocusAndExposure()
+                        viewModel.postStatusMessage(aeAfUnlockedMsg)
+                    }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = uiState.intervalometerRunning,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                IntervalometerStatusPill(
+                    shotsTaken = uiState.intervalometerShotCount,
+                    totalShots = uiState.intervalometer.totalShots,
+                    intervalSeconds = uiState.intervalometer.intervalSeconds,
+                    onStop = { stopIntervalometer() }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = uiState.statusMessage != null,
+                enter = fadeIn() + slideInVertically { -it / 2 },
+                exit = fadeOut() + slideOutVertically { -it / 2 }
+            ) {
+                uiState.statusMessage?.let { msg ->
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(OpticalWhite)
+                            .padding(horizontal = 18.dp, vertical = 9.dp)
+                            .testTag("camera_status_pill")
+                    ) {
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ObsidianBlack
+                        )
+                    }
                 }
             }
         }
@@ -449,13 +715,17 @@ fun CameraScreen(
                 ManualControlDrawer(
                     state = uiState,
                     onExposureIndexChange = viewModel::setExposureIndex,
+                    onManualExposureToggle = viewModel::setManualExposureEnabled,
+                    onManualIsoChange = viewModel::setManualIso,
+                    onManualShutterChange = viewModel::setManualShutterNs,
+                    onWhiteBalanceModeChange = viewModel::setWhiteBalanceMode,
+                    onWhiteBalanceKelvinChange = viewModel::setWhiteBalanceKelvin,
                     onManualFocusToggle = viewModel::setManualFocusEnabled,
-                    onManualFocusProgressChange = viewModel::setManualFocusProgress
+                    onManualFocusProgressChange = viewModel::setManualFocusProgress,
+                    onToggleFocusPeaking = viewModel::setShowFocusPeaking
                 )
             }
 
-            val photoSavedMsg = stringResource(R.string.msg_photo_saved)
-            val videoSavedMsg = stringResource(R.string.msg_video_saved)
             CameraBottomDeck(
                 state = uiState,
                 activePresetCode = allPresets.firstOrNull { it.id == uiState.activePresetId }?.shortCode
@@ -477,36 +747,7 @@ fun CameraScreen(
                     softTick()
                     viewModel.toggleDrawer(ActiveDrawer.FILTERS)
                 },
-                onShutterClick = {
-                    firmClick()
-                    if (uiState.captureMode == CaptureMode.PHOTO) {
-                        if (!uiState.isCapturingPhoto) {
-                            viewModel.onPhotoCaptureStarted()
-                            cameraController.capturePhoto(
-                                scope = coroutineScope,
-                                params = activeGradeParams,
-                                steadyShutter = uiState.steadyShutter,
-                                onSaved = { uri -> viewModel.onPhotoSaved(uri, photoSavedMsg) },
-                                onError = viewModel::onPhotoCaptureError
-                            )
-                        }
-                    } else {
-                        if (uiState.isRecordingVideo) {
-                            cameraController.stopVideoRecording()
-                        } else {
-                            val enableAudio = uiState.recordAudioEnabled && hasAudioPermission
-                            cameraController.startVideoRecording(
-                                enableAudio = enableAudio,
-                                onStarted = viewModel::onVideoRecordingStarted,
-                                onDurationTick = viewModel::onVideoDurationUpdated,
-                                onFinalized = { uri ->
-                                    viewModel.onVideoRecordingFinalized(uri, videoSavedMsg)
-                                },
-                                onError = viewModel::postStatusMessage
-                            )
-                        }
-                    }
-                },
+                onShutterClick = { triggerShutterAction() },
                 onSwitchCamera = {
                     softTick()
                     viewModel.toggleLensFacing()
@@ -525,6 +766,16 @@ fun CameraScreen(
             onSelectResolution = viewModel::selectResolution,
             onSelectPhoneMode = viewModel::selectPhoneMode,
             onSelectGrid = viewModel::setGridGuide,
+            onSelectAspectRatio = viewModel::setAspectRatio,
+            onToggleLivePhoto = viewModel::setLivePhotoEnabled,
+            onToggleLivePhotoAudio = viewModel::setLivePhotoAudio,
+            onToggleHistogram = viewModel::setShowHistogram,
+            onToggleZebra = viewModel::setShowZebraStripes,
+            onToggleFocusPeaking = viewModel::setShowFocusPeaking,
+            onSelectPeakingColor = viewModel::setFocusPeakingColor,
+            onToggleVolumeShutter = viewModel::setVolumeButtonShutter,
+            onUpdateIntervalometer = viewModel::updateIntervalometerConfig,
+            onStartStopIntervalometer = { startIntervalometer() },
             onSelectFps = viewModel::selectFps,
             onSelectVideoQuality = viewModel::selectVideoQuality,
             onSelectStabilizer = viewModel::selectStabilizerMode,
@@ -580,16 +831,17 @@ private fun CameraBottomDeck(
                 contentAlignment = Alignment.CenterStart
             ) {
                 val manualHighlight = state.activeDrawer == ActiveDrawer.MANUAL ||
-                    state.exposureIndex != 0 ||
-                    state.manualFocusEnabled
+                    state.hasAnyProManualActive
                 QuickControlChip(
                     icon = FaIcon.PlusMinus,
-                    label = if (state.exposureIndex != 0) {
-                        "EV ${formatEvValue(state.currentEv)}"
-                    } else if (state.manualFocusEnabled) {
-                        "MF"
-                    } else {
-                        stringResource(R.string.label_manual)
+                    label = when {
+                        state.manualExposureEnabled -> "ISO${state.manualIso}"
+                        state.exposureIndex != 0 -> "EV ${formatEvValue(state.currentEv)}"
+                        state.whiteBalanceMode != WhiteBalanceMode.AUTO -> {
+                            if (state.whiteBalanceMode == WhiteBalanceMode.KELVIN) "${state.whiteBalanceKelvin}K" else "WB"
+                        }
+                        state.manualFocusEnabled -> "MF"
+                        else -> stringResource(R.string.label_manual)
                     },
                     highlighted = manualHighlight,
                     onClick = onToggleManual,
